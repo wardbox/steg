@@ -45,7 +45,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
       >
         <div className='mx-auto max-w-5xl px-4 sm:px-6'>
           <div className='flex h-16 items-center justify-between border-t-2 border-white'>
-            <div className='flex items-center gap-8'>
+            <div className='flex items-center gap-5 sm:gap-8'>
               <Link
                 to='/'
                 className='flex items-center'
@@ -63,6 +63,15 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                 className='text-base text-white/80 hover:text-white'
               >
                 dashboard
+              </Link>
+              <Link
+                to='/journal'
+                onMouseEnter={() =>
+                  prefetch('/journal', undefined, { assets: true })
+                }
+                className='text-base text-white/80 hover:text-white'
+              >
+                journal
               </Link>
             </div>
 

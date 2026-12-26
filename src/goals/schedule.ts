@@ -64,6 +64,15 @@ export function localTime(date: Date, timeZone: string): string {
   return `${hour}:${minute}`
 }
 
+/** A moment around the middle of a calendar day in a time zone. */
+export function middleOf(day: Day, timeZone: string): Date {
+  const noon = new Date(`${day}T12:00:00.000Z`)
+  const { hour, minute } = localParts(noon, timeZone)
+  const daysOff = daysBetween(day, localDay(noon, timeZone))
+  const minutesOff = daysOff * 24 * 60 + (Number(hour) - 12) * 60 + +minute
+  return new Date(noon.getTime() - minutesOff * 60 * 1000)
+}
+
 /** Goal dates come from a date picker and are stored as midnight UTC. */
 export function storedDay(date: Date): Day {
   return new Date(date).toISOString().slice(0, 10)

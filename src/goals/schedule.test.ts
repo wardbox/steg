@@ -8,6 +8,7 @@ import {
   isTimeZone,
   localDay,
   localTime,
+  middleOf,
   needsAttention,
   reminderWindow,
 } from './schedule'
@@ -33,6 +34,16 @@ test('a moment falls on the right local day and time', () => {
   assert.equal(localDay(moment, 'Pacific/Kiritimati'), '2026-03-08')
   assert.equal(localDay(moment, 'Pacific/Pago_Pago'), '2026-03-07')
   assert.equal(localTime(new Date('2026-01-01T00:05:00Z'), 'UTC'), '00:05')
+})
+
+test('the middle of a day is on that day in every zone', () => {
+  const zones = ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'Asia/Kolkata']
+  for (const zone of [...zones, 'America/New_York', 'UTC']) {
+    for (const day of ['2026-03-08', '2026-11-01', '2026-12-31']) {
+      assert.equal(localDay(middleOf(day, zone), zone), day)
+      assert.equal(localTime(middleOf(day, zone), zone), '12:00')
+    }
+  }
 })
 
 test('unknown time zones are rejected', () => {

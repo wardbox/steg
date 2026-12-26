@@ -18,7 +18,7 @@ const STOPS = [
 
 const FEATURES = [
   'track daily, weekly, monthly and yearly goals',
-  'see each goal as stops on a line',
+  'write about your day and your goals update themselves',
   'get a gentle email only when you fall behind',
 ]
 

@@ -13,6 +13,8 @@ model User {
   email      String      @unique
   isAdmin    Boolean     @default(false)
   timeZone   String?     // Last IANA time zone their browser sent
+  readingDay String?     // Last UTC day Claude read their journal
+  readings   Int         @default(0) // How often it did that day
   notes      Note[]      
   goals      Goal[]
   
@@ -20,9 +22,12 @@ model User {
   updatedAt  DateTime    @updatedAt
 }
 
+// A journal entry
 model Note {
   id        String   @id @default(uuid())
   content   String
+  readAt    DateTime? // When Claude last read this text for goal updates
+  goalUpdates GoalUpdate[]
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: Cascade)
   userId    String
   createdAt DateTime @default(now())
@@ -69,6 +74,7 @@ model Goal {
   user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   userId      String
   progress    GoalProgress[]
+  goalUpdates GoalUpdate[]
   reminder    Reminder?
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
@@ -84,6 +90,32 @@ model GoalProgress {
   updatedAt DateTime @updatedAt
 
   @@unique([goalId, date])
+}
+
+enum GoalUpdateStatus {
+  SUGGESTED // Claude wasn't sure, so it waits for a tap
+  APPLIED
+  UNDONE    // Undone or turned down; never applied again unless they ask
+  REPLACED  // They set the total by hand afterwards, so it can't be undone
+}
+
+// A change to a goal that came from a journal entry
+model GoalUpdate {
+  id        String   @id @default(uuid())
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  noteId    String
+  goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  goalId    String
+  day       String   // Local day it happened, as YYYY-MM-DD
+  amount    Int      // Added to the period's total; 1 for a yes/no goal
+  quote     String   // The words of the entry that show it
+  status    GoalUpdateStatus
+  madeCheckIn Boolean @default(false) // That day had no check-in before this
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([noteId])
+  @@index([goalId, day])
 }
 
 model Reminder {
