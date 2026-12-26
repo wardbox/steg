@@ -95,6 +95,7 @@
     "lint": "npx eslint .",
     "lint:fix": "npx eslint --fix .",
     "format": "prettier --ignore-path .gitignore --write \"**/*.{js,jsx,ts,tsx,css,md,json}\"",
+    "test": "tsx --test src/goals/schedule.test.ts",
     "check": "npm run format && npm run lint:fix"
   }
 }

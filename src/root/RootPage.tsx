@@ -9,10 +9,7 @@ import { ScrollToTop } from './components/scroll-to-top'
 import { Toaster } from './components/toaster'
 import { transitions } from '../motion/transitionPresets'
 import './Root.css'
-// Universal-style sans-serif for headers
 import '@fontsource-variable/inter'
-// Supports weights 100-900
-import '@fontsource-variable/dm-sans'
 
 export default function Root() {
   const { data: user, isLoading } = useAuth()
@@ -22,7 +19,7 @@ export default function Root() {
       <ThemeProvider defaultTheme='light' storageKey='vite-ui-theme'>
         <MotionProvider>
           <div className='flex min-h-screen flex-col bg-background'>
-            <header className='border-b border-input'>
+            <header>
               <Nav user={user} userLoading={isLoading} />
             </header>
             <main className='flex-1'>
@@ -30,11 +27,7 @@ export default function Root() {
             </main>
             <Toaster />
             <ScrollToTop />
-            <footer className='border-t border-input'>
-              <div className='mx-auto max-w-7xl'>
-                <Footer />
-              </div>
-            </footer>
+            <Footer />
           </div>
         </MotionProvider>
       </ThemeProvider>

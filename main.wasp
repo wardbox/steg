@@ -163,22 +163,38 @@ action deleteNote {
 //#region Goals
 query getGoals {
   fn: import { getGoals } from "@src/goals/operations",
-  entities: [Goal, GoalProgress]
+  entities: [Goal, GoalProgress, Reminder]
 }
 
 action createGoal {
   fn: import { createGoal } from "@src/goals/operations",
-  entities: [Goal]
+  entities: [User, Goal, Reminder]
 }
 
 action updateGoalProgress {
   fn: import { updateGoalProgress } from "@src/goals/operations",
-  entities: [Goal, GoalProgress]
+  entities: [User, Goal, GoalProgress]
+}
+
+action setReminder {
+  fn: import { setReminder } from "@src/goals/operations",
+  entities: [User, Goal, Reminder]
 }
 
 action deleteGoal {
   fn: import { deleteGoal } from "@src/goals/operations",
   entities: [Goal]
+}
+
+job sendReminders {
+  executor: PgBoss,
+  perform: {
+    fn: import { sendReminders } from "@src/goals/reminders"
+  },
+  schedule: {
+    cron: "*/5 * * * *"
+  },
+  entities: [User, Goal, GoalProgress, Reminder]
 }
 //#endregion
 

@@ -25,7 +25,7 @@ tool that includes:
   - Daily goals check for today's completion
   - Weekly goals remind you on Thursday if behind
   - Monthly goals alert on the 25th if off track
-  - Annual goals compare to expected pace
+  - Annual goals compare to expected pace on the 1st of each month
 
 ## Philosophy
 
@@ -38,16 +38,32 @@ tracking what matters to you. Simple to use, but thoughtfully crafted.
 
 ## Getting Started
 
-Start the development server:
+You need [Wasp](https://wasp-lang.dev) 0.15 and Docker. Copy the example
+settings, which work as they are for local use:
+
+```bash
+cp .env.server.example .env.server
+```
+
+Start the database and leave it running:
 
 ```bash
 wasp db start
+```
+
+In a second terminal, create the tables and start the app:
+
+```bash
 wasp db migrate-dev
 wasp start
 ```
 
-Visit [getsteg.app](https://getsteg.app) to start tracking your goals.  
-<br /> ![Format & Lint pipeline status](https://github.com/wardbox/steg/actions/workflows/format.yml/badge.svg)
+Run the calendar tests with `npm test`.
+
+Reminder emails need real Mailgun values in `.env.server`, and a server that is
+always running.
+
+Visit [getsteg.app](https://getsteg.app) to start tracking your goals.
 
 ## Contributing
 

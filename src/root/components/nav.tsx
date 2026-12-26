@@ -40,163 +40,172 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
     return (
       <nav
         ref={ref}
-        className={cn(
-          'sticky top-0 z-50 w-full border-b border-border bg-background',
-          props.className,
-        )}
+        className={cn('w-full bg-black pt-3 text-white', props.className)}
         {...props}
       >
-        <div className='mx-auto flex h-16 max-w-2xl items-center justify-between px-4 sm:px-6 lg:px-8'>
-          <div className='flex items-center gap-8'>
-            <Link
-              to='/'
-              className='flex items-center'
-              onMouseEnter={() => prefetch('/', undefined, { assets: true })}
-            >
-              <span className='text-xl font-medium tracking-tight'>steg</span>
-            </Link>
-            <Link
-              to='/dashboard'
-              onMouseEnter={() =>
-                prefetch('/dashboard', undefined, { assets: true })
-              }
-              className='text-sm text-muted-foreground hover:text-foreground'
-            >
-              dashboard
-            </Link>
-          </div>
+        <div className='mx-auto max-w-5xl px-4 sm:px-6'>
+          <div className='flex h-16 items-center justify-between border-t-2 border-white'>
+            <div className='flex items-center gap-8'>
+              <Link
+                to='/'
+                className='flex items-center'
+                onMouseEnter={() => prefetch('/', undefined, { assets: true })}
+              >
+                <span className='text-3xl font-semibold tracking-tighter'>
+                  steg
+                </span>
+              </Link>
+              <Link
+                to='/dashboard'
+                onMouseEnter={() =>
+                  prefetch('/dashboard', undefined, { assets: true })
+                }
+                className='text-base text-white/80 hover:text-white'
+              >
+                dashboard
+              </Link>
+            </div>
 
-          <div className='flex items-center gap-4'>
-            {/* Desktop Menu */}
-            <div className='hidden items-center md:flex'>
-              {userLoading ? (
-                <Skeleton className='h-8 w-8' />
-              ) : (
-                <div className='flex items-center animate-in fade-in'>
-                  {user ? (
-                    <DropdownMenu
-                      open={dropdownOpen}
-                      onOpenChange={setDropdownOpen}
-                      modal={false}
-                    >
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          variant='outline'
-                          size='icon'
-                          className='h-8 w-8 rounded-none'
+            <div className='flex items-center gap-4'>
+              {/* Desktop Menu */}
+              <div className='hidden items-center md:flex'>
+                {userLoading ? (
+                  <Skeleton className='h-8 w-8' />
+                ) : (
+                  <div className='flex items-center animate-in fade-in'>
+                    {user ? (
+                      <DropdownMenu
+                        open={dropdownOpen}
+                        onOpenChange={setDropdownOpen}
+                        modal={false}
+                      >
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant='ghost'
+                            size='icon'
+                            aria-label='Account'
+                            className='rounded-none hover:bg-white hover:text-black'
+                          >
+                            <UserIcon size={16} />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          align='end'
+                          className='rounded-none'
                         >
-                          <UserIcon size={16} />
+                          <Link
+                            to='/profile/:id'
+                            params={{ id: user.id }}
+                            onMouseEnter={() =>
+                              prefetch('/profile/:id', { id: user.id })
+                            }
+                            onClick={() => setDropdownOpen(false)}
+                            className='cursor-pointer'
+                          >
+                            <DropdownMenuItem>profile</DropdownMenuItem>
+                          </Link>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className='cursor-pointer text-destructive'
+                            onClick={() => {
+                              setDropdownOpen(false)
+                              logout()
+                            }}
+                          >
+                            <SignOut className='mr-2' size={16} />
+                            log out
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    ) : (
+                      <div className='flex gap-2'>
+                        <Button
+                          asChild
+                          variant='ghost'
+                          className='rounded-none text-base hover:bg-white hover:text-black'
+                        >
+                          <Link to='/login' className='flex items-center gap-2'>
+                            <SignIn size={16} />
+                            log in
+                          </Link>
                         </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align='end' className='rounded-none'>
+                        <Button
+                          asChild
+                          className='rounded-none bg-white text-base text-black hover:bg-white/85'
+                        >
+                          <Link to='/signup'>sign up</Link>
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Mobile Menu */}
+              <Sheet open={open} onOpenChange={setOpen}>
+                <SheetTrigger asChild className='md:hidden'>
+                  <Button
+                    variant='ghost'
+                    size='icon'
+                    aria-label='Menu'
+                    className='rounded-none hover:bg-white hover:text-black'
+                  >
+                    <List size={16} />
+                  </Button>
+                </SheetTrigger>
+                <SheetContent
+                  side='right'
+                  className='w-[300px] rounded-none p-0'
+                >
+                  <SheetHeader className='p-6'>
+                    <SheetTitle className='text-lg font-medium tracking-tight'>
+                      menu
+                    </SheetTitle>
+                  </SheetHeader>
+                  <div className='flex flex-col gap-1 p-2'>
+                    {userLoading ? (
+                      <Skeleton className='h-8 w-full' />
+                    ) : user ? (
+                      <>
                         <Link
                           to='/profile/:id'
                           params={{ id: user.id }}
-                          onMouseEnter={() =>
-                            prefetch('/profile/:id', { id: user.id })
-                          }
-                          onClick={() => setDropdownOpen(false)}
-                          className='cursor-pointer'
+                          className='w-full p-4 text-left hover:bg-muted'
+                          onClick={handleNavigation}
                         >
-                          <DropdownMenuItem>profile</DropdownMenuItem>
+                          profile
                         </Link>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className='cursor-pointer text-destructive'
+                        <button
                           onClick={() => {
-                            setDropdownOpen(false)
                             logout()
+                            handleNavigation()
                           }}
+                          className='w-full p-4 text-left text-destructive hover:bg-muted'
                         >
-                          <SignOut className='mr-2' size={16} />
                           log out
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  ) : (
-                    <div className='flex gap-2'>
-                      <Button
-                        asChild
-                        variant='outline'
-                        className='h-8 rounded-none px-3 text-sm'
-                      >
-                        <Link to='/login' className='flex items-center gap-2'>
-                          <SignIn size={16} />
-                          log in
-                        </Link>
-                      </Button>
-                      <Button
-                        asChild
-                        className='h-8 rounded-none bg-foreground px-3 text-sm text-background hover:bg-foreground/90'
-                      >
-                        <Link to='/signup'>sign up</Link>
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              )}
+                        </button>
+                      </>
+                    ) : (
+                      <div className='space-y-2 p-4'>
+                        <Button
+                          asChild
+                          variant='outline'
+                          className='h-11 w-full rounded-none text-base'
+                        >
+                          <Link to='/login'>log in</Link>
+                        </Button>
+                        <Button
+                          asChild
+                          className='h-11 w-full rounded-none text-base'
+                        >
+                          <Link to='/signup'>sign up</Link>
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </SheetContent>
+              </Sheet>
             </div>
-
-            {/* Mobile Menu */}
-            <Sheet open={open} onOpenChange={setOpen}>
-              <SheetTrigger asChild className='md:hidden'>
-                <Button
-                  variant='outline'
-                  size='icon'
-                  className='h-8 w-8 rounded-none'
-                >
-                  <List size={16} />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side='right' className='w-[300px] rounded-none p-0'>
-                <SheetHeader className='p-6'>
-                  <SheetTitle className='text-lg font-medium tracking-tight'>
-                    menu
-                  </SheetTitle>
-                </SheetHeader>
-                <div className='flex flex-col gap-1 p-2'>
-                  {userLoading ? (
-                    <Skeleton className='h-8 w-full' />
-                  ) : user ? (
-                    <>
-                      <Link
-                        to='/profile/:id'
-                        params={{ id: user.id }}
-                        className='w-full p-4 text-left hover:bg-muted'
-                        onClick={handleNavigation}
-                      >
-                        profile
-                      </Link>
-                      <button
-                        onClick={() => {
-                          logout()
-                          handleNavigation()
-                        }}
-                        className='w-full p-4 text-left text-destructive hover:bg-muted'
-                      >
-                        log out
-                      </button>
-                    </>
-                  ) : (
-                    <div className='space-y-2 p-4'>
-                      <Button
-                        asChild
-                        variant='outline'
-                        className='h-8 w-full rounded-none text-sm'
-                      >
-                        <Link to='/login'>log in</Link>
-                      </Button>
-                      <Button
-                        asChild
-                        className='h-8 w-full rounded-none bg-foreground text-sm text-background hover:bg-foreground/90'
-                      >
-                        <Link to='/signup'>sign up</Link>
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              </SheetContent>
-            </Sheet>
           </div>
         </div>
       </nav>

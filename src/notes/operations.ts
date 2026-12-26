@@ -28,31 +28,16 @@ export const createNote: CreateNote<Pick<Note, 'content'>, Note> = async (
   return note
 }
 
-export const getNotes = (async (args: { all?: boolean } = {}, context) => {
+export const getNotes: GetNotes<void, Note[]> = async (_args, context) => {
   if (!context.user) {
     throw new HttpError(401, 'You must be logged in to view notes')
   }
 
-  try {
-    const notes = await context.entities.Note.findMany({
-      where: args.all
-        ? {}
-        : {
-            userId: context.user.id,
-          },
-      include: {
-        user: true,
-      },
-      orderBy: {
-        createdAt: 'desc',
-      },
-    })
-    return notes
-  } catch (error) {
-    const err = error as Error
-    throw new HttpError(500, err.message)
-  }
-}) satisfies GetNotes<{ all?: boolean }, Note[]>
+  return context.entities.Note.findMany({
+    where: { userId: context.user.id },
+    orderBy: { createdAt: 'desc' },
+  })
+}
 
 export const updateNote: UpdateNote<
   { id: string; content: string },

@@ -12,6 +12,7 @@ model User {
   username   String      @unique
   email      String      @unique
   isAdmin    Boolean     @default(false)
+  timeZone   String?     // Last IANA time zone their browser sent
   notes      Note[]      
   goals      Goal[]
   
@@ -77,12 +78,12 @@ model GoalProgress {
   id        String   @id @default(uuid())
   goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
   goalId    String
-  value     Int      // For COUNTABLE: actual number, for YES_NO: 0 or 1
+  value     Int      // For COUNTABLE: running total for the period, for YES_NO: 0 or 1
   date      DateTime @default(now())
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([goalId, date]) // Only one progress entry per goal per day
+  @@unique([goalId, date])
 }
 
 model Reminder {
@@ -90,7 +91,8 @@ model Reminder {
   goal      Goal     @relation(fields: [goalId], references: [id], onDelete: Cascade)
   goalId    String   @unique // One reminder per goal
   enabled   Boolean  @default(true)
-  time      DateTime // Time of day for the reminder
+  time      DateTime // Time of day in the person's time zone; the date is ignored
+  lastSentOn String? // Their local day of the last email, as YYYY-MM-DD
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }

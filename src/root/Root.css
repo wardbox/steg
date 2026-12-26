@@ -101,10 +101,12 @@ body {
     @apply scroll-smooth antialiased;
   }
 
-  /* Body text uses geometric sans */
+  /* Inter stands in for the Helvetica on the signs */
   body {
     font-family:
-      'General Sans',
+      'Inter Variable',
+      Helvetica,
+      Arial,
       system-ui,
       -apple-system,
       sans-serif;
@@ -112,7 +114,6 @@ body {
     letter-spacing: -0.02em;
   }
 
-  /* Headers use universal-style sans */
   h1,
   h2,
   h3,
@@ -120,12 +121,14 @@ body {
   h5,
   h6 {
     font-family:
-      'General Sans',
+      'Inter Variable',
+      Helvetica,
+      Arial,
       system-ui,
       -apple-system,
       sans-serif;
-    @apply font-light tracking-tight;
-    letter-spacing: -0.04em;
+    @apply font-semibold tracking-tight;
+    letter-spacing: -0.045em;
   }
 
   /* Numbers should be bold and monospaced */

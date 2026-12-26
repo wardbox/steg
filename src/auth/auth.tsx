@@ -13,9 +13,9 @@ import { Footprints } from '@phosphor-icons/react'
 
 export const authAppearance: CustomizationOptions['appearance'] = {
   colors: {
-    brand: 'hsl(4 85% 65%)', // Primary coral
-    brandAccent: 'hsl(199 95% 74%)', // Ocean blue
-    submitButtonText: 'hsl(0 0% 100%)', // White text
+    brand: 'hsl(var(--primary))',
+    brandAccent: 'hsl(var(--primary) / 0.85)',
+    submitButtonText: 'hsl(var(--primary-foreground))',
   },
 }
 
