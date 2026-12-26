@@ -46,9 +46,19 @@ async function rememberTimeZone(
   }
 }
 
+/**
+ * Arguments come straight from the browser. Prisma reads an object in place of
+ * an id as a filter, and { not: '' } would match everyone's goals.
+ */
+function requireId(id: unknown) {
+  if (typeof id !== 'string') {
+    throw new HttpError(400, 'Goal id must be text')
+  }
+}
+
 /** Turns 'HH:MM' into the time of day stored on a reminder. */
 function parseReminderTime(time: string): Date {
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
+  if (typeof time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
     throw new HttpError(400, 'Reminder time must look like 09:30')
   }
   return new Date(`1970-01-01T${time}:00.000Z`)
@@ -144,6 +154,7 @@ export const updateGoalProgress: UpdateGoalProgress<
     throw new HttpError(400, 'Enter a whole number, 0 or more')
   }
 
+  requireId(goalId)
   const goal = await context.entities.Goal.findFirst({
     where: { id: goalId, userId: context.user.id },
   })
@@ -189,6 +200,7 @@ export const setReminder: SetReminder<SetReminderInput, void> = async (
     throw new HttpError(401, 'You must be logged in to change reminders')
   }
 
+  requireId(goalId)
   const goal = await context.entities.Goal.findFirst({
     where: { id: goalId, userId: context.user.id },
   })
@@ -225,6 +237,7 @@ export const deleteGoal: DeleteGoal<{ id: string }, void> = async (
     throw new HttpError(401, 'You must be logged in to delete goals')
   }
 
+  requireId(id)
   const { count } = await context.entities.Goal.deleteMany({
     where: { id, userId: context.user.id },
   })
