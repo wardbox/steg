@@ -4,6 +4,10 @@ CREATE TYPE "GoalUpdateStatus" AS ENUM ('SUGGESTED', 'APPLIED', 'UNDONE', 'REPLA
 -- AlterTable
 ALTER TABLE "Note" ADD COLUMN     "readAt" TIMESTAMP(3);
 
+-- AlterTable
+ALTER TABLE "User" ADD COLUMN     "readingDay" TEXT,
+ADD COLUMN     "readings" INTEGER NOT NULL DEFAULT 0;
+
 -- CreateTable
 CREATE TABLE "GoalUpdate" (
     "id" TEXT NOT NULL,

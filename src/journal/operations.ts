@@ -17,7 +17,6 @@ import { readEntry } from './reader'
 
 /** Each reading costs money, so one account can't run up the bill. */
 const READINGS_PER_DAY = 40
-const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 export type JournalUpdate = GoalUpdate & {
   goal: Pick<Goal, 'name' | 'type' | 'category'>
@@ -149,6 +148,28 @@ async function takeBack(
   }
 }
 
+/** Counts every call to Claude, so rereading one entry hits the limit too. */
+async function countReading(userId: string, User: typeof prisma.user) {
+  const readingDay = new Date().toISOString().slice(0, 10)
+  await User.updateMany({
+    where: {
+      id: userId,
+      OR: [{ readingDay: null }, { readingDay: { not: readingDay } }],
+    },
+    data: { readingDay, readings: 0 },
+  })
+  const { count } = await User.updateMany({
+    where: { id: userId, readings: { lt: READINGS_PER_DAY } },
+    data: { readings: { increment: 1 } },
+  })
+  if (count === 0) {
+    throw new HttpError(
+      429,
+      'Your entry is saved. Claude has read enough for today, so try again tomorrow.',
+    )
+  }
+}
+
 type ReadNoteInput = { id: string; timeZone?: string }
 
 /** Reads an entry and updates the goals it mentions. */
@@ -165,19 +186,6 @@ export const readNote: ReadNote<ReadNoteInput, void> = async (
   })
   if (!note) throw new HttpError(404, 'Entry not found')
   if (note.readAt) return
-
-  const readings = await entities.Note.count({
-    where: {
-      userId: user.id,
-      readAt: { gt: new Date(Date.now() - MS_PER_DAY) },
-    },
-  })
-  if (readings >= READINGS_PER_DAY) {
-    throw new HttpError(
-      429,
-      'Your entry is saved. Claude has read enough for today, so try again tomorrow.',
-    )
-  }
 
   await rememberTimeZone(sentTimeZone, user, entities.User)
   const timeZone = resolveTimeZone(sentTimeZone, user)
@@ -208,6 +216,7 @@ export const readNote: ReadNote<ReadNoteInput, void> = async (
     return Math.max(0, total - own)
   }
 
+  if (goals.length > 0) await countReading(user.id, entities.User)
   const changes =
     goals.length === 0
       ? []

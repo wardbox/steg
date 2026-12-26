@@ -13,6 +13,8 @@ model User {
   email      String      @unique
   isAdmin    Boolean     @default(false)
   timeZone   String?     // Last IANA time zone their browser sent
+  readingDay String?     // Last UTC day Claude read their journal
+  readings   Int         @default(0) // How often it did that day
   notes      Note[]      
   goals      Goal[]
   
