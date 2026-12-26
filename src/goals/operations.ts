@@ -6,8 +6,10 @@ import {
   type SetReminder,
   type UpdateGoalProgress,
 } from 'wasp/server/operations'
-import { HttpError } from 'wasp/server'
-import { countsToday, isTimeZone, localDay } from './schedule'
+import { HttpError, prisma } from 'wasp/server'
+import { lockGoals } from './ledger'
+import { countsToday, getPeriod, localDay } from './schedule'
+import { rememberTimeZone, resolveTimeZone } from './time-zone'
 
 const MS_PER_HOUR = 60 * 60 * 1000
 
@@ -20,30 +22,6 @@ export type GoalWithProgress = Goal & {
   /** The latest check-in of the current period, or empty. */
   progress: GoalProgress[]
   reminder: Reminder | null
-}
-
-function resolveTimeZone(
-  sent: string | undefined,
-  user: { timeZone: string | null },
-): string {
-  if (isTimeZone(sent)) return sent
-  return isTimeZone(user.timeZone) ? user.timeZone : 'UTC'
-}
-
-/** Reminders run without a browser, so they use the last zone we were sent. */
-async function rememberTimeZone(
-  sent: string | undefined,
-  user: { id: string; timeZone: string | null },
-  User: {
-    update: (args: {
-      where: { id: string }
-      data: { timeZone: string }
-    }) => Promise<unknown>
-  },
-) {
-  if (isTimeZone(sent) && sent !== user.timeZone) {
-    await User.update({ where: { id: user.id }, data: { timeZone: sent } })
-  }
 }
 
 /**
@@ -167,22 +145,37 @@ export const updateGoalProgress: UpdateGoalProgress<
   // Each day keeps its own row, so a new check-in never replaces an older day.
   const timeZone = resolveTimeZone(sentTimeZone, context.user)
   const now = new Date()
-  const latest = await context.entities.GoalProgress.findFirst({
-    where: {
-      goalId,
-      date: { gte: new Date(now.getTime() - 48 * MS_PER_HOUR) },
-    },
-    orderBy: { date: 'desc' },
-  })
+  const today = localDay(now, timeZone)
+  const { id: userId } = context.user
 
-  if (latest && localDay(latest.date, timeZone) === localDay(now, timeZone)) {
-    return context.entities.GoalProgress.update({
-      where: { id: latest.id },
-      data: { value, date: now },
+  return prisma.$transaction(async tx => {
+    await lockGoals(tx, userId)
+
+    // This total is their word on the whole period, so journal entries can no
+    // longer take back what they added to it.
+    await tx.goalUpdate.updateMany({
+      where: {
+        goalId,
+        status: 'APPLIED',
+        day: { gte: getPeriod(goal, today)?.start },
+      },
+      data: { status: 'REPLACED' },
     })
-  }
-  return context.entities.GoalProgress.create({
-    data: { goalId, value, date: now },
+
+    const latest = await tx.goalProgress.findFirst({
+      where: {
+        goalId,
+        date: { gte: new Date(now.getTime() - 48 * MS_PER_HOUR) },
+      },
+      orderBy: { date: 'desc' },
+    })
+    if (latest && localDay(latest.date, timeZone) === today) {
+      return tx.goalProgress.update({
+        where: { id: latest.id },
+        data: { value, date: now },
+      })
+    }
+    return tx.goalProgress.create({ data: { goalId, value, date: now } })
   })
 }
 

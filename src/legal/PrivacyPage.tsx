@@ -29,6 +29,7 @@ export default function Privacy() {
               <li>Create an account</li>
               <li>Create or modify goals</li>
               <li>Update goal progress</li>
+              <li>Write journal entries</li>
               <li>Contact us for support</li>
             </ul>
           </section>
@@ -44,6 +45,20 @@ export default function Privacy() {
               <li>Respond to your requests and questions</li>
               <li>Analyze usage patterns to improve the user experience</li>
             </ul>
+          </section>
+
+          <section className='space-y-2'>
+            <h2 className='text-base font-medium text-foreground'>
+              your journal and Claude
+            </h2>
+            <p>
+              Only you can see your journal. When you choose &quot;save and
+              update goals&quot;, that entry, your goals&apos; names and totals,
+              and short quotes from recent entries are sent to Anthropic, whose
+              AI, Claude, reads them to update your goals. Anthropic usually
+              keeps them for up to 30 days. Entries you &quot;just save&quot;
+              are never sent.
+            </p>
           </section>
 
           <section className='space-y-2'>

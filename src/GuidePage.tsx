@@ -391,7 +391,7 @@ import '@fontsource/inter'`}
       userSignupFields: import { getEmailUserFields } from "@src/auth/user-signup-fields", // this is checking if the user is an admin and mapping email to username for us
     }
   },
-  onAuthSucceededRedirectTo: "/note-example",
+  onAuthSucceededRedirectTo: "/dashboard",
   onAuthFailedRedirectTo: "/login"
 },`}
                       variant='compact'
@@ -457,7 +457,7 @@ import '@fontsource/inter'`}
 ├── motion/              # Animation system
 │   ├── components/     
 │   └── transitionPresets.tsx
-├── notes/               # Example feature module
+├── journal/             # Journal entries that update goals
 │   ├── components/
 │   └── operations.ts
 ├── lib/                 # Utilities and helpers

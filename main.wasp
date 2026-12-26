@@ -54,7 +54,7 @@ app steg {
 //#region Routes
 route Landing { path: "/", to: Landing }
 route Guide { path: "/guide", to: Guide }
-route NoteExample { path: "/note-example", to: NoteExample }
+route Journal { path: "/journal", to: JournalPage }
 route Motion { path: "/motion", to: Motion }
 route Utils { path: "/utils", to: Utils }
 route Profile { path: "/profile/:id", to: ProfilePage }
@@ -79,8 +79,9 @@ page Guide {
   component: import Guide from "@src/GuidePage",
 }
 
-page NoteExample {
-  component: import NoteExample from "@src/notes/NotesPage",
+page JournalPage {
+  component: import { JournalPage } from "@src/journal/JournalPage",
+  authRequired: true,
 }
 
 page Motion {
@@ -138,25 +139,35 @@ page SupportPage {
 }
 //#endregion
 
-//#region Notes
+//#region Journal
 action createNote {
-  fn: import { createNote } from "@src/notes/operations",
-  entities: [User, Note],
+  fn: import { createNote } from "@src/journal/operations",
+  entities: [Note],
 }
 
 query getNotes {
-  fn: import { getNotes } from "@src/notes/operations",
-  entities: [User, Note],
+  fn: import { getNotes } from "@src/journal/operations",
+  entities: [Note, GoalUpdate],
 }
 
 action updateNote {
-  fn: import { updateNote } from "@src/notes/operations",
-  entities: [User, Note],
+  fn: import { updateNote } from "@src/journal/operations",
+  entities: [Note],
 }
 
 action deleteNote {
-  fn: import { deleteNote } from "@src/notes/operations",
-  entities: [User, Note],
+  fn: import { deleteNote } from "@src/journal/operations",
+  entities: [Note],
+}
+
+action readNote {
+  fn: import { readNote } from "@src/journal/operations",
+  entities: [User, Note, Goal, GoalProgress, GoalUpdate],
+}
+
+action setGoalUpdate {
+  fn: import { setGoalUpdate } from "@src/journal/operations",
+  entities: [Goal, GoalProgress, GoalUpdate],
 }
 //#endregion
 
@@ -173,7 +184,7 @@ action createGoal {
 
 action updateGoalProgress {
   fn: import { updateGoalProgress } from "@src/goals/operations",
-  entities: [User, Goal, GoalProgress]
+  entities: [User, Goal, GoalProgress, GoalUpdate]
 }
 
 action setReminder {
@@ -183,7 +194,7 @@ action setReminder {
 
 action deleteGoal {
   fn: import { deleteGoal } from "@src/goals/operations",
-  entities: [Goal]
+  entities: [Goal, GoalUpdate]
 }
 
 job sendReminders {

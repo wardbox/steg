@@ -27,6 +27,14 @@ tool that includes:
   - Monthly goals alert on the 25th if off track
   - Annual goals compare to expected pace on the 1st of each month
 
+### Journal
+
+- Write about your day in plain words, and the goals you mention update
+  themselves
+- Every update shows the words it came from and can be undone with one tap
+- When Claude isn't sure something counts, it asks instead of adding it
+- An entry is only sent to Claude if you choose to update goals
+
 ## Philosophy
 
 While most tracking apps overwhelm you with features, steg embraces minimalism
@@ -59,6 +67,10 @@ wasp start
 ```
 
 Run the calendar tests with `npm test`.
+
+The journal needs an `ANTHROPIC_API_KEY` in `.env.server` to update goals.
+Without one it only saves entries. Each entry sent to Claude costs one or two
+cents, and one account can send 40 a day.
 
 Reminder emails need real Mailgun values in `.env.server`, and a server that is
 always running.
