@@ -38,13 +38,24 @@ import { z } from 'zod'
 import { useState } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { useToast } from '../hooks/use-toast'
-import { getErrorMessage } from '../lib/utils'
+import { cn, getErrorMessage } from '../lib/utils'
+import { CATEGORIES, LineBullet, LINES, Stops } from './components/line-bullet'
+import { type GoalCategory } from '@prisma/client'
 import { type GoalWithProgress } from './operations'
 import { getPeriod, localDay, needsAttention, storedDay } from './schedule'
 import { motion } from 'motion/react'
 import { fadeIn, staggerContainer } from '../motion/transitionPresets'
 
 const DEFAULT_REMINDER_TIME = '19:00'
+
+const FREQUENCY_NAMES = {
+  ONE_TIME: 'One-time',
+  DAILY: 'Daily',
+  WEEKLY: 'Weekly',
+  MONTHLY: 'Monthly',
+  ANNUAL: 'Annual',
+  CUSTOM: 'Custom',
+}
 
 const REMINDER_HINTS = {
   DAILY: 'any day you have not finished',
@@ -151,7 +162,7 @@ function NumberInput({
         type='button'
         variant='outline'
         size='icon'
-        className='h-7 w-7 rounded-none'
+        className='h-10 w-10 rounded-none'
         onClick={() => onChange(Math.max(0, (value || 0) - 1))}
       >
         <Minus className='h-3 w-3' />
@@ -172,7 +183,7 @@ function NumberInput({
         type='button'
         variant='outline'
         size='icon'
-        className='h-7 w-7 rounded-none'
+        className='h-10 w-10 rounded-none'
         onClick={() => onChange((value || 0) + 1)}
       >
         <Plus className='h-3 w-3' />
@@ -193,7 +204,7 @@ function ReminderField({
   return (
     <div className='space-y-2'>
       <div className='flex h-10 items-center justify-between gap-2'>
-        <label className='flex items-center gap-2 text-xs'>
+        <label className='flex items-center gap-2 text-sm'>
           <input
             type='checkbox'
             checked={value !== null}
@@ -215,7 +226,7 @@ function ReminderField({
           />
         )}
       </div>
-      <p className='text-xs text-muted-foreground'>
+      <p className='text-sm text-muted-foreground'>
         Sent {REMINDER_HINTS[frequency]}
       </p>
     </div>
@@ -273,9 +284,9 @@ function UpdateGoalDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className='max-w-sm rounded-none border-2 p-6'>
+      <DialogContent className='max-h-[100dvh] max-w-sm overflow-y-auto rounded-none border-2 border-foreground p-6 sm:rounded-none'>
         <DialogHeader>
-          <DialogTitle className='text-lg font-normal tracking-tight'>
+          <DialogTitle className='text-2xl font-semibold lowercase tracking-tight'>
             {goal.name}
           </DialogTitle>
         </DialogHeader>
@@ -330,8 +341,8 @@ function UpdateGoalDialog({
             )}
             <Button
               type='submit'
-              className='w-full rounded-none border-foreground text-xs'
-              variant='outline'
+              className='h-11 w-full rounded-none text-base'
+              disabled={form.formState.isSubmitting}
             >
               update
             </Button>
@@ -396,18 +407,14 @@ function CreateGoalDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          size='sm'
-          variant='outline'
-          className='h-7 rounded-none border-foreground px-3 text-xs'
-        >
-          <Plus className='mr-1 h-3 w-3' />
+        <Button className='h-11 rounded-none px-5 text-base'>
+          <Plus weight='bold' />
           add
         </Button>
       </DialogTrigger>
-      <DialogContent className='max-w-sm rounded-none border-2 p-6'>
+      <DialogContent className='max-h-[100dvh] max-w-sm overflow-y-auto rounded-none border-2 border-foreground p-6 sm:rounded-none'>
         <DialogHeader>
-          <DialogTitle className='text-lg font-normal tracking-tight'>
+          <DialogTitle className='text-2xl font-semibold lowercase tracking-tight'>
             new goal
           </DialogTitle>
         </DialogHeader>
@@ -418,7 +425,7 @@ function CreateGoalDialog() {
               name='name'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className='text-xs'>Name</FormLabel>
+                  <FormLabel className='text-sm'>Name</FormLabel>
                   <FormControl>
                     <Input
                       type='text'
@@ -428,7 +435,7 @@ function CreateGoalDialog() {
                       className='rounded-none text-sm'
                     />
                   </FormControl>
-                  <FormDescription className='text-xs'>
+                  <FormDescription className='text-sm'>
                     e.g. &ldquo;Go outside for 30 min&rdquo; or &ldquo;Read 12
                     books&rdquo;
                   </FormDescription>
@@ -442,26 +449,28 @@ function CreateGoalDialog() {
                 name='type'
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className='text-xs'>Type</FormLabel>
+                    <FormLabel className='text-sm'>Type</FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       defaultValue={field.value}
                     >
                       <FormControl>
                         <SelectTrigger className='rounded-none text-sm'>
-                          <SelectValue placeholder='Select goal type' />
+                          <SelectValue>
+                            {field.value === 'YES_NO' ? 'Yes/No' : 'Countable'}
+                          </SelectValue>
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
                         <SelectItem value='YES_NO'>
                           Yes/No
-                          <span className='block text-xs text-muted-foreground'>
+                          <span className='block text-sm text-muted-foreground'>
                             Simple completion
                           </span>
                         </SelectItem>
                         <SelectItem value='COUNTABLE'>
                           Countable
-                          <span className='block text-xs text-muted-foreground'>
+                          <span className='block text-sm text-muted-foreground'>
                             Track with numbers
                           </span>
                         </SelectItem>
@@ -476,7 +485,7 @@ function CreateGoalDialog() {
                 name='category'
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className='text-xs'>Category</FormLabel>
+                    <FormLabel className='text-sm'>Category</FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       defaultValue={field.value}
@@ -506,26 +515,28 @@ function CreateGoalDialog() {
                 name='frequency'
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className='text-xs'>Frequency</FormLabel>
+                    <FormLabel className='text-sm'>Frequency</FormLabel>
                     <Select
                       onValueChange={field.onChange}
                       defaultValue={field.value}
                     >
                       <FormControl>
                         <SelectTrigger className='rounded-none text-sm'>
-                          <SelectValue placeholder='Select frequency' />
+                          <SelectValue>
+                            {FREQUENCY_NAMES[field.value]}
+                          </SelectValue>
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
                         <SelectItem value='ONE_TIME'>
                           One-time
-                          <span className='block text-xs text-muted-foreground'>
+                          <span className='block text-sm text-muted-foreground'>
                             Single achievement
                           </span>
                         </SelectItem>
                         <SelectItem value='DAILY'>
                           Daily
-                          <span className='block text-xs text-muted-foreground'>
+                          <span className='block text-sm text-muted-foreground'>
                             Repeat every day
                           </span>
                         </SelectItem>
@@ -534,7 +545,7 @@ function CreateGoalDialog() {
                         <SelectItem value='ANNUAL'>Annual</SelectItem>
                         <SelectItem value='CUSTOM'>
                           Custom
-                          <span className='block text-xs text-muted-foreground'>
+                          <span className='block text-sm text-muted-foreground'>
                             Set your own cycle
                           </span>
                         </SelectItem>
@@ -553,7 +564,7 @@ function CreateGoalDialog() {
                     name='cycleLength'
                     render={({ field: { value, onChange } }) => (
                       <FormItem>
-                        <FormLabel className='text-xs'>Cycle Length</FormLabel>
+                        <FormLabel className='text-sm'>Cycle Length</FormLabel>
                         <FormControl>
                           <NumberInput
                             value={value}
@@ -570,7 +581,7 @@ function CreateGoalDialog() {
                     name='cycleUnit'
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel className='text-xs'>Cycle Unit</FormLabel>
+                        <FormLabel className='text-sm'>Cycle Unit</FormLabel>
                         <Select
                           onValueChange={field.onChange}
                           defaultValue={field.value || undefined}
@@ -596,7 +607,7 @@ function CreateGoalDialog() {
                   name='startDate'
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel className='text-xs'>Start Date</FormLabel>
+                      <FormLabel className='text-sm'>Start Date</FormLabel>
                       <FormControl>
                         <Input
                           type='date'
@@ -605,7 +616,7 @@ function CreateGoalDialog() {
                           className='rounded-none text-sm'
                         />
                       </FormControl>
-                      <FormDescription className='text-xs'>
+                      <FormDescription className='text-sm'>
                         When should the cycles start?
                       </FormDescription>
                       <FormMessage />
@@ -621,7 +632,7 @@ function CreateGoalDialog() {
                   name='targetValue'
                   render={({ field: { value, onChange } }) => (
                     <FormItem>
-                      <FormLabel className='text-xs'>Target Value</FormLabel>
+                      <FormLabel className='text-sm'>Target Value</FormLabel>
                       <FormControl>
                         <NumberInput
                           value={value}
@@ -648,7 +659,7 @@ function CreateGoalDialog() {
                             className='h-4 w-4 rounded-none border-foreground'
                           />
                         </FormControl>
-                        <FormLabel className='text-xs'>
+                        <FormLabel className='text-sm'>
                           Reverse goal (lower numbers are better)
                         </FormLabel>
                       </div>
@@ -663,7 +674,7 @@ function CreateGoalDialog() {
               name='endDate'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel className='text-xs'>End Date (Optional)</FormLabel>
+                  <FormLabel className='text-sm'>End Date (Optional)</FormLabel>
                   <FormControl>
                     <Input
                       type='date'
@@ -672,7 +683,7 @@ function CreateGoalDialog() {
                       className='rounded-none text-sm'
                     />
                   </FormControl>
-                  <FormDescription className='text-xs'>
+                  <FormDescription className='text-sm'>
                     Leave empty for ongoing goals/habits
                   </FormDescription>
                   <FormMessage />
@@ -688,8 +699,8 @@ function CreateGoalDialog() {
             )}
             <Button
               type='submit'
-              className='w-full rounded-none border-foreground text-xs'
-              variant='outline'
+              className='h-11 w-full rounded-none text-base'
+              disabled={form.formState.isSubmitting}
             >
               create
             </Button>
@@ -697,95 +708,6 @@ function CreateGoalDialog() {
         </Form>
       </DialogContent>
     </Dialog>
-  )
-}
-
-function getCategoryColor(category: string) {
-  switch (category) {
-    case 'HEALTH':
-      return 'bg-[#00933C]' // Green (6)
-    case 'FINANCE':
-      return 'bg-[#FCCC0A]' // Yellow (N)
-    case 'CAREER':
-      return 'bg-[#EE352E]' // Red (1)
-    case 'EDUCATION':
-      return 'bg-[#FF6319]' // Orange (B/D)
-    case 'PERSONAL':
-      return 'bg-[#0039A6]' // Blue (A/C/E)
-    case 'SOCIAL':
-      return 'bg-[#996633]' // Brown (J/Z)
-    case 'CREATIVE':
-      return 'bg-[#B933AD]' // Purple (7)
-    case 'OTHER':
-    default:
-      return 'bg-[#808183]' // Gray (S)
-  }
-}
-
-function ProgressIndicator({ goal }: { goal: GoalWithProgress }) {
-  const currentValue = goal.progress[0]?.value || 0
-
-  if (goal.type === 'YES_NO') {
-    return (
-      <div
-        className={
-          'h-2 w-2 rounded-full transition-colors ' +
-          (!goal.progress.length
-            ? 'bg-muted'
-            : goal.progress[0].value > 0
-              ? 'bg-success'
-              : 'bg-destructive')
-        }
-      />
-    )
-  }
-
-  const targetValue = goal.targetValue || 0
-
-  // Calculate progress differently for reverse goals
-  const progress =
-    targetValue > 0
-      ? goal.isReverse
-        ? currentValue > targetValue
-          ? Math.max(
-              10 -
-                Math.floor(((currentValue - targetValue) / targetValue) * 10),
-              0,
-            )
-          : 10
-        : Math.min(Math.floor((currentValue / targetValue) * 10), 10)
-      : 0
-
-  // Determine color based on progress and goal type
-  const getProgressColor = () => {
-    // For reverse goals
-    if (goal.isReverse && targetValue) {
-      if (currentValue <= targetValue) return 'bg-success'
-      const percentOver = (currentValue - targetValue) / targetValue
-      if (percentOver <= 0.1) return 'bg-warning'
-      return 'bg-destructive'
-    }
-
-    // For regular goals
-    if (!targetValue) return 'bg-muted-foreground'
-    const progressPercent = currentValue / targetValue
-    if (progressPercent >= 1) return 'bg-success'
-    if (progressPercent >= 0.8) return 'bg-warning'
-    return 'bg-destructive'
-  }
-
-  return (
-    <div className='flex gap-1'>
-      {[...Array(10)].map((_, i) => (
-        <div
-          key={i}
-          className={
-            'h-2 w-2 rounded-full transition-colors ' +
-            (i < progress ? getProgressColor() : 'bg-muted')
-          }
-        />
-      ))}
-    </div>
   )
 }
 
@@ -812,9 +734,9 @@ function DeleteConfirmDialog({
 
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent className='max-w-sm rounded-none border-2 p-6'>
+      <DialogContent className='max-h-[100dvh] max-w-sm overflow-y-auto rounded-none border-2 border-foreground p-6 sm:rounded-none'>
         <DialogHeader>
-          <DialogTitle className='text-lg font-normal tracking-tight'>
+          <DialogTitle className='text-2xl font-semibold lowercase tracking-tight'>
             delete goal
           </DialogTitle>
         </DialogHeader>
@@ -826,7 +748,7 @@ function DeleteConfirmDialog({
             <Button
               type='button'
               variant='outline'
-              className='rounded-none border-foreground px-3 text-xs'
+              className='rounded-none border-foreground px-3 text-sm'
               onClick={onClose}
             >
               cancel
@@ -834,7 +756,7 @@ function DeleteConfirmDialog({
             <Button
               type='button'
               variant='outline'
-              className='rounded-none border-destructive px-3 text-xs text-destructive hover:bg-destructive hover:text-destructive-foreground'
+              className='rounded-none border-destructive px-3 text-sm text-destructive hover:bg-destructive hover:text-destructive-foreground'
               onClick={handleDelete}
             >
               delete
@@ -880,97 +802,136 @@ function PeriodInfo({
   )
 }
 
-const CATEGORIES = [
-  'HEALTH',
-  'FINANCE',
-  'CAREER',
-  'EDUCATION',
-  'PERSONAL',
-  'SOCIAL',
-  'CREATIVE',
-  'OTHER',
-] as const
-
-type FilterState = {
-  categories: Set<string>
-  type: 'ALL' | 'YES_NO' | 'COUNTABLE'
-  status: 'ALL' | 'NEEDS_UPDATE' | 'COMPLETE' | 'INCOMPLETE'
-  frequency:
-    | 'ALL'
-    | 'ONE_TIME'
-    | 'DAILY'
-    | 'WEEKLY'
-    | 'MONTHLY'
-    | 'ANNUAL'
-    | 'CUSTOM'
-}
-
 function Filters({
-  filters,
+  categories,
+  selected,
   onChange,
 }: {
-  filters: FilterState
-  onChange: (update: Partial<FilterState>) => void
+  categories: GoalCategory[]
+  selected: Set<GoalCategory>
+  onChange: (selected: Set<GoalCategory>) => void
 }) {
   return (
-    <div className='flex flex-col gap-8'>
-      {/* Categories */}
-      <div className='grid grid-cols-4 gap-x-8 gap-y-4 sm:flex sm:flex-wrap sm:gap-4'>
-        {CATEGORIES.map(category => (
+    <div
+      className='flex flex-wrap gap-2'
+      role='group'
+      aria-label='Filter lines'
+    >
+      {categories.map(category => {
+        const isSelected = selected.has(category)
+        return (
           <button
             key={category}
+            type='button'
+            aria-pressed={isSelected}
             onClick={() => {
-              const next = new Set(filters.categories)
-              if (next.has(category)) {
-                next.delete(category)
-              } else {
-                next.add(category)
-              }
-              onChange({ categories: next })
+              const next = new Set(selected)
+              if (!next.delete(category)) next.add(category)
+              onChange(next)
             }}
-            className='group flex flex-col items-center gap-1.5'
+            className={cn(
+              'flex h-11 items-center gap-2 pr-3 text-sm transition-opacity',
+              selected.size > 0 && !isSelected && 'opacity-40 hover:opacity-80',
+            )}
           >
-            <div
-              className={`h-3 w-3 rounded-full transition-transform ${getCategoryColor(category)} ${
-                filters.categories.has(category)
-                  ? 'scale-125'
-                  : 'opacity-50 hover:opacity-75'
-              }`}
-            />
-            <span
-              className={`text-xs transition-colors ${
-                filters.categories.has(category)
-                  ? 'text-foreground'
-                  : 'text-muted-foreground'
-              }`}
-            >
-              {category.toLowerCase()}
-            </span>
+            <LineBullet category={category} className='h-7 w-7 text-sm' />
+            {category.toLowerCase()}
           </button>
-        ))}
-        {filters.categories.size > 0 && (
-          <button
-            onClick={() => {
-              onChange({ categories: new Set() })
-            }}
-            className='group flex flex-col items-center gap-1.5'
-          >
-            <div className='flex h-3 w-3 items-center justify-center'>
-              <X
-                weight='bold'
-                className='h-3 w-3 text-muted-foreground transition-colors group-hover:text-foreground'
-              />
-            </div>
-            <span className='text-xs text-muted-foreground'>clear</span>
-          </button>
-        )}
-      </div>
+        )
+      })}
     </div>
   )
 }
 
+function isDone(goal: GoalWithProgress) {
+  const value = getCurrentValue(goal)
+  if (value === null) return false
+  if (goal.type === 'YES_NO') return value > 0
+  if (!goal.targetValue) return true
+  return goal.isReverse ? value <= goal.targetValue : value >= goal.targetValue
+}
+
+function GoalStop({
+  goal,
+  today,
+  onUpdate,
+  onDelete,
+}: {
+  goal: GoalWithProgress
+  today: string
+  onUpdate: () => void
+  onDelete: () => void
+}) {
+  const value = getCurrentValue(goal)
+  const done = isDone(goal)
+
+  return (
+    <motion.li
+      variants={fadeIn}
+      className='relative flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4 pl-14'
+    >
+      <span
+        aria-hidden
+        className={cn(
+          'circle absolute left-2 top-5 z-10 h-6 w-6 border-4 border-foreground',
+          done ? 'bg-foreground' : 'bg-background',
+        )}
+      />
+      <div className='min-w-0 flex-1 basis-60 space-y-1.5'>
+        <h3 className='break-words text-xl font-semibold lowercase'>
+          {goal.name}
+          <span className='sr-only'>{done ? ', done' : ', not done'}</span>
+        </h3>
+        {goal.type === 'COUNTABLE' && (
+          <div className='flex flex-wrap items-center gap-x-3 gap-y-1'>
+            <span className='text-base tabular-nums'>
+              {value ?? 0}
+              {goal.targetValue ? ` / ${goal.targetValue}` : ''}
+            </span>
+            {!!goal.targetValue && !goal.isReverse && (
+              <Stops
+                category={goal.category}
+                value={value ?? 0}
+                target={goal.targetValue}
+              />
+            )}
+            {goal.isReverse && !!goal.targetValue && (
+              <span className='text-sm text-muted-foreground'>or fewer</span>
+            )}
+          </div>
+        )}
+        <div className='flex items-center gap-2 text-sm text-muted-foreground'>
+          <PeriodInfo goal={goal} today={today} />
+        </div>
+      </div>
+      <div className='flex gap-2'>
+        <Button
+          variant='outline'
+          className='h-10 rounded-none border-2 border-foreground px-4 hover:bg-foreground hover:text-background'
+          onClick={onUpdate}
+        >
+          update
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon'
+          aria-label={`Delete ${goal.name}`}
+          className='rounded-none text-muted-foreground hover:bg-destructive hover:text-destructive-foreground'
+          onClick={onDelete}
+        >
+          <Trash className='h-4 w-4' />
+        </Button>
+      </div>
+    </motion.li>
+  )
+}
+
 export function DashboardPage() {
-  const { data: goals = [], isLoading } = useQuery(
+  const {
+    data: goals = [],
+    isLoading,
+    error,
+  } = useQuery(
     getGoals,
     { timeZone: getTimeZone() },
     // Keep a page left open overnight on the right day.
@@ -983,209 +944,123 @@ export function DashboardPage() {
   const [goalToDelete, setGoalToDelete] = useState<GoalWithProgress | null>(
     null,
   )
-  const [filters, setFilters] = useState<FilterState>({
-    categories: new Set(),
-    type: 'ALL',
-    status: 'ALL',
-    frequency: 'ALL',
-  })
+  const [selected, setSelected] = useState<Set<GoalCategory>>(new Set())
 
   const goalsNeedingAttention = goals.filter(goal =>
     needsAttention(goal, getCurrentValue(goal), today),
   )
-  const filteredGoals = goals.filter(goal => {
-    // Category filter
-    if (filters.categories.size > 0 && !filters.categories.has(goal.category)) {
-      return false
-    }
-
-    // Type filter
-    if (filters.type !== 'ALL' && goal.type !== filters.type) {
-      return false
-    }
-
-    // Status filter
-    if (filters.status !== 'ALL') {
-      const hasProgress = goal.progress.length > 0
-      const latestProgress = hasProgress ? goal.progress[0].value : 0
-      const isComplete =
-        goal.type === 'YES_NO'
-          ? latestProgress > 0
-          : goal.targetValue != null && latestProgress >= goal.targetValue
-
-      if (filters.status === 'NEEDS_UPDATE' && hasProgress) return false
-      if (filters.status === 'COMPLETE' && !isComplete) return false
-      if (filters.status === 'INCOMPLETE' && isComplete) return false
-    }
-
-    // Frequency filter
-    if (filters.frequency !== 'ALL' && goal.frequency !== filters.frequency) {
-      return false
-    }
-
-    return true
-  })
+  const categories = CATEGORIES.filter(category =>
+    goals.some(goal => goal.category === category),
+  )
+  // Ignore a selected line once its last goal is gone.
+  const active = categories.filter(category => selected.has(category))
+  const visible = active.length > 0 ? active : categories
 
   if (isLoading) return null
 
   return (
-    <div className='mx-auto max-w-3xl px-4 py-12 sm:px-6 lg:px-8'>
-      <div className='space-y-8'>
-        {/* Header */}
-        <header className='space-y-6'>
-          <div className='flex items-center justify-between'>
-            <h1 className='text-6xl font-medium tracking-tight'>goals</h1>
-            <CreateGoalDialog />
-          </div>
+    <div className='mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14'>
+      <div className='space-y-10'>
+        <header className='flex items-center justify-between'>
+          <h1 className='text-6xl font-semibold sm:text-7xl'>goals</h1>
+          <CreateGoalDialog />
+        </header>
 
-          {/* Today's Focus Section */}
-          {goalsNeedingAttention.length > 0 && (
-            <div className='rounded-lg border border-primary/20 bg-primary/5 p-4'>
-              <div className='mb-3 flex items-center gap-2 text-primary'>
-                <div className='h-2 w-2 rounded-full bg-primary' />
-                <h2 className='text-sm font-medium'>today&apos;s focus</h2>
-                <span className='text-xs text-primary/80'>
-                  {goalsNeedingAttention.length} goal
-                  {goalsNeedingAttention.length === 1 ? '' : 's'} to check in on
-                </span>
-              </div>
-              <div className='space-y-2'>
+        {error ? (
+          <p role='alert'>Your goals didn&apos;t load. Refresh to try again.</p>
+        ) : null}
+
+        {goalsNeedingAttention.length > 0 && (
+          <section className='bg-black px-5 pb-5 pt-3 text-white sm:px-6'>
+            <div className='border-t-2 border-white pt-3'>
+              <h2 className='text-2xl font-semibold'>today&apos;s focus</h2>
+              <ul className='mt-3'>
                 {goalsNeedingAttention.map(goal => (
-                  <div
+                  <li
                     key={goal.id}
-                    className='flex items-center justify-between gap-4'
+                    className='flex items-center justify-between gap-4 py-2'
                   >
-                    <div className='flex items-center gap-3'>
-                      <div
-                        className={`h-2 w-2 rounded-full ${getCategoryColor(goal.category)}`}
+                    <div className='flex min-w-0 items-center gap-3'>
+                      <LineBullet
+                        category={goal.category}
+                        className='h-8 w-8 text-base'
                       />
-                      <span>{goal.name}</span>
-                      {goal.type === 'COUNTABLE' && goal.targetValue && (
-                        <span className='text-sm text-muted-foreground'>
-                          {goal.progress[0]?.value || 0} / {goal.targetValue}
-                        </span>
-                      )}
+                      <span className='min-w-0 break-words text-lg lowercase'>
+                        {goal.name}
+                        {goal.type === 'COUNTABLE' && goal.targetValue && (
+                          <span className='ml-3 whitespace-nowrap text-base tabular-nums text-white/70'>
+                            {getCurrentValue(goal) ?? 0} / {goal.targetValue}
+                          </span>
+                        )}
+                      </span>
                     </div>
                     <Button
-                      size='sm'
-                      variant='outline'
-                      className='h-7 rounded-none border-primary px-3 text-xs hover:bg-primary hover:text-primary-foreground'
+                      className='h-10 shrink-0 rounded-none bg-white px-4 text-black hover:bg-white/85'
                       onClick={() => setSelectedGoal(goal)}
                     >
                       check in
                     </Button>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
-          )}
+          </section>
+        )}
 
-          <div className='h-px w-full bg-border' />
+        {categories.length > 1 && (
           <Filters
-            filters={filters}
-            onChange={update => setFilters(prev => ({ ...prev, ...update }))}
+            categories={categories}
+            selected={new Set(active)}
+            onChange={setSelected}
           />
-        </header>
+        )}
 
-        {/* Goals List */}
+        {!error && goals.length === 0 && (
+          <div className='border-t-4 border-foreground pt-6'>
+            <p className='text-2xl font-semibold'>no stops yet</p>
+            <p className='mt-1 text-muted-foreground'>
+              Add a goal and it becomes the first stop on its line.
+            </p>
+          </div>
+        )}
+
         <motion.div
-          className='flex flex-col gap-8'
+          className='space-y-12'
           variants={staggerContainer}
           initial='hidden'
           animate='show'
           exit='exit'
         >
-          {/* Group goals by category */}
-          {CATEGORIES.map(category => {
-            const categoryGoals = filteredGoals.filter(
-              g => g.category === category,
-            )
-            if (categoryGoals.length === 0) return null
-
-            return (
-              <div key={category} className='space-y-3'>
-                <div className='flex items-center gap-2'>
-                  <div
-                    className={`h-4 w-4 rounded ${getCategoryColor(category)}`}
-                  />
-                  <h2 className='text-2xl font-medium'>
-                    {category.toLowerCase()}
-                  </h2>
-                </div>
-                <div className='space-y-2'>
-                  {categoryGoals.map(goal => (
-                    <motion.div
-                      key={goal.id}
-                      variants={fadeIn}
-                      className='group flex flex-col justify-between gap-4 border-b border-border/40 py-3 sm:flex-row sm:items-center'
-                    >
-                      <div className='flex-1 space-y-2 sm:space-y-1'>
-                        <div className='flex items-center justify-between'>
-                          <span className='text-lg lowercase'>{goal.name}</span>
-                          <div className='flex items-center gap-1 sm:hidden'>
-                            <Button
-                              size='sm'
-                              variant='outline'
-                              className='h-7 rounded-none border-foreground px-3 text-xs'
-                              onClick={() => setSelectedGoal(goal)}
-                            >
-                              update
-                            </Button>
-                            <Button
-                              size='sm'
-                              variant='outline'
-                              className='h-7 rounded-none border-destructive px-3 text-xs'
-                              onClick={() => setGoalToDelete(goal)}
-                            >
-                              <Trash className='h-3 w-3' />
-                            </Button>
-                          </div>
-                        </div>
-                        {goal.type === 'COUNTABLE' && goal.targetValue && (
-                          <div className='flex items-center gap-2'>
-                            <span className='text-sm text-muted-foreground'>
-                              {goal.progress[0]?.value || 0} /{' '}
-                              {goal.targetValue}
-                            </span>
-                            <ProgressIndicator goal={goal} />
-                          </div>
-                        )}
-                        {goal.type === 'YES_NO' && (
-                          <div className='flex items-center gap-2'>
-                            <ProgressIndicator goal={goal} />
-                          </div>
-                        )}
-                        <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-                          <PeriodInfo goal={goal} today={today} />
-                        </div>
-                      </div>
-                      {/* Desktop actions */}
-                      <div className='hidden items-center justify-end gap-6 sm:flex'>
-                        <div className='flex gap-1 opacity-0 transition-opacity group-hover:opacity-100'>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            className='h-7 rounded-none border-foreground px-3 text-xs'
-                            onClick={() => setSelectedGoal(goal)}
-                          >
-                            update
-                          </Button>
-                          <Button
-                            size='sm'
-                            variant='outline'
-                            className='h-7 rounded-none border-destructive px-3 text-xs text-destructive hover:bg-destructive hover:text-destructive-foreground'
-                            onClick={() => setGoalToDelete(goal)}
-                          >
-                            <Trash className='h-3 w-3' />
-                          </Button>
-                        </div>
-                      </div>
-                    </motion.div>
-                  ))}
-                </div>
+          {visible.map(category => (
+            <section key={category}>
+              <div className='flex items-center gap-4'>
+                <LineBullet category={category} />
+                <h2 className='text-3xl font-semibold'>
+                  {category.toLowerCase()}
+                </h2>
               </div>
-            )
-          })}
+              <ul className='relative'>
+                <span
+                  aria-hidden
+                  className={cn(
+                    'absolute bottom-0 left-4 top-0 w-2',
+                    LINES[category].color,
+                  )}
+                />
+                {goals
+                  .filter(goal => goal.category === category)
+                  .map(goal => (
+                    <GoalStop
+                      key={goal.id}
+                      goal={goal}
+                      today={today}
+                      onUpdate={() => setSelectedGoal(goal)}
+                      onDelete={() => setGoalToDelete(goal)}
+                    />
+                  ))}
+              </ul>
+            </section>
+          ))}
         </motion.div>
       </div>
 

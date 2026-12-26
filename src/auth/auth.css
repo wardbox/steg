@@ -1,7 +1,6 @@
 .login input {
   color: hsl(var(--foreground));
-  border-radius: var(--radius);
-  @apply rounded-none border-2 bg-background;
+  @apply !rounded-none !border-2 !bg-background;
 }
 
 .login svg {
@@ -9,7 +8,7 @@
 }
 
 .login button {
-  @apply rounded-none border-2 transition-transform hover:scale-[0.98] active:scale-[0.95];
+  @apply !rounded-none !text-base;
 }
 
 .login span {
