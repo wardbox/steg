@@ -4,6 +4,7 @@ import {
   createGoal,
   updateGoalProgress,
   deleteGoal,
+  setReminder,
 } from 'wasp/client/operations'
 import { Plus, Minus, Check, X, Trash } from '@phosphor-icons/react'
 import { Button } from '../client/components/ui/button'
@@ -35,14 +36,45 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { useState } from 'react'
-import { type Goal, type GoalProgress } from 'wasp/entities'
-import { formatDistanceToNow, addDays, addWeeks, addMonths } from 'date-fns'
+import { formatDistanceToNow } from 'date-fns'
+import { useToast } from '../hooks/use-toast'
+import { getErrorMessage } from '../lib/utils'
+import { type GoalWithProgress } from './operations'
+import { getPeriod, localDay, needsAttention, storedDay } from './schedule'
 import { motion } from 'motion/react'
 import { fadeIn, staggerContainer } from '../motion/transitionPresets'
 
-interface GoalWithProgress extends Goal {
-  progress: GoalProgress[]
-  isReverse: boolean
+const DEFAULT_REMINDER_TIME = '19:00'
+
+const REMINDER_HINTS = {
+  DAILY: 'any day you have not finished',
+  WEEKLY: 'on Thursday if you are behind',
+  MONTHLY: 'on the 25th if you are behind',
+  ANNUAL: 'on the 1st of the month if you are behind',
+  CUSTOM: 'near the end of a cycle if you are behind',
+}
+
+function getTimeZone() {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone
+}
+
+function getToday() {
+  return localDay(new Date(), getTimeZone())
+}
+
+/** Midnight at the start of a calendar day, in the browser's time zone. */
+function startOfDay(day: string) {
+  return new Date(`${day}T00:00:00`)
+}
+
+function getCurrentValue(goal: GoalWithProgress) {
+  return goal.progress[0]?.value ?? null
+}
+
+function getReminderTime(goal: GoalWithProgress) {
+  return goal.reminder?.enabled
+    ? new Date(goal.reminder.time).toISOString().slice(11, 16)
+    : null
 }
 
 const createGoalSchema = z
@@ -84,6 +116,7 @@ const createGoalSchema = z
     targetValue: z.number().nullable(),
     isReverse: z.boolean().default(false),
     endDate: z.string().optional(),
+    reminderTime: z.string().nullable(),
   })
   .refine(
     data => {
@@ -148,6 +181,47 @@ function NumberInput({
   )
 }
 
+function ReminderField({
+  frequency,
+  value,
+  onChange,
+}: {
+  frequency: keyof typeof REMINDER_HINTS
+  value: string | null
+  onChange: (value: string | null) => void
+}) {
+  return (
+    <div className='space-y-2'>
+      <div className='flex h-10 items-center justify-between gap-2'>
+        <label className='flex items-center gap-2 text-xs'>
+          <input
+            type='checkbox'
+            checked={value !== null}
+            onChange={e =>
+              onChange(e.target.checked ? DEFAULT_REMINDER_TIME : null)
+            }
+            className='h-4 w-4 rounded-none border-foreground'
+          />
+          Email me a reminder
+        </label>
+        {value !== null && (
+          <Input
+            type='time'
+            required
+            aria-label='Reminder time'
+            value={value}
+            onChange={e => onChange(e.target.value)}
+            className='w-32 rounded-none text-sm'
+          />
+        )}
+      </div>
+      <p className='text-xs text-muted-foreground'>
+        Sent {REMINDER_HINTS[frequency]}
+      </p>
+    </div>
+  )
+}
+
 function UpdateGoalDialog({
   goal,
   onClose,
@@ -155,22 +229,45 @@ function UpdateGoalDialog({
   goal: GoalWithProgress
   onClose: () => void
 }) {
-  const form = useForm({
+  const { toast } = useToast()
+  const savedReminderTime = getReminderTime(goal)
+  const form = useForm<{ value: number | null; reminderTime: string | null }>({
     defaultValues: {
-      value: goal.progress[0]?.value || 0,
+      value: getCurrentValue(goal) ?? (goal.type === 'YES_NO' ? 1 : 0),
+      reminderTime: savedReminderTime,
     },
   })
 
-  const onSubmit = async (data: { value: number }) => {
+  const onSubmit = async ({
+    value,
+    reminderTime,
+  }: {
+    value: number | null
+    reminderTime: string | null
+  }) => {
+    const timeZone = getTimeZone()
     try {
-      await updateGoalProgress({
-        goalId: goal.id,
-        value: data.value,
-        date: new Date(),
-      })
+      // Changing only the reminder shouldn't count as a check-in.
+      if (
+        reminderTime === savedReminderTime ||
+        form.formState.dirtyFields.value
+      ) {
+        await updateGoalProgress({
+          goalId: goal.id,
+          value: value ?? 0,
+          timeZone,
+        })
+      }
+      if (reminderTime !== savedReminderTime) {
+        await setReminder({ goalId: goal.id, time: reminderTime, timeZone })
+      }
       onClose()
     } catch (err) {
-      console.error('Failed to update goal:', err)
+      toast({
+        title: 'Not saved. Please try again.',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -195,6 +292,7 @@ function UpdateGoalDialog({
                         value={field.value}
                         onChange={field.onChange}
                         placeholder='Enter current value'
+                        allowNull
                       />
                     ) : (
                       <div className='flex justify-center gap-4'>
@@ -221,6 +319,15 @@ function UpdateGoalDialog({
                 </FormItem>
               )}
             />
+            {goal.frequency !== 'ONE_TIME' && (
+              <ReminderField
+                frequency={goal.frequency}
+                value={form.watch('reminderTime')}
+                onChange={time =>
+                  form.setValue('reminderTime', time, { shouldDirty: true })
+                }
+              />
+            )}
             <Button
               type='submit'
               className='w-full rounded-none border-foreground text-xs'
@@ -236,6 +343,8 @@ function UpdateGoalDialog({
 }
 
 function CreateGoalDialog() {
+  const { toast } = useToast()
+  const [open, setOpen] = useState(false)
   const form = useForm<CreateGoalFormData>({
     resolver: zodResolver(createGoalSchema),
     defaultValues: {
@@ -245,9 +354,10 @@ function CreateGoalDialog() {
       frequency: 'DAILY',
       cycleLength: null,
       cycleUnit: undefined,
-      startDate: new Date().toISOString().split('T')[0],
+      startDate: getToday(),
       targetValue: null,
       endDate: undefined,
+      reminderTime: DEFAULT_REMINDER_TIME,
     },
   })
 
@@ -267,15 +377,24 @@ function CreateGoalDialog() {
         targetValue: data.targetValue,
         isReverse: data.isReverse,
         endDate: data.endDate ? new Date(data.endDate) : undefined,
+        reminderTime: data.frequency === 'ONE_TIME' ? null : data.reminderTime,
+        timeZone: getTimeZone(),
       })
       form.reset()
+      setOpen(false)
     } catch (err) {
-      console.error('Failed to create goal:', err)
+      toast({
+        title: 'Not saved. Please try again.',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
     }
   }
 
+  const frequency = form.watch('frequency')
+
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button
           size='sm'
@@ -426,7 +545,7 @@ function CreateGoalDialog() {
                 )}
               />
             </div>
-            {form.watch('frequency') === 'CUSTOM' && (
+            {frequency === 'CUSTOM' && (
               <>
                 <div className='grid gap-4 sm:grid-cols-2'>
                   <FormField
@@ -560,6 +679,13 @@ function CreateGoalDialog() {
                 </FormItem>
               )}
             />
+            {frequency !== 'ONE_TIME' && (
+              <ReminderField
+                frequency={frequency}
+                value={form.watch('reminderTime')}
+                onChange={time => form.setValue('reminderTime', time)}
+              />
+            )}
             <Button
               type='submit'
               className='w-full rounded-none border-foreground text-xs'
@@ -670,12 +796,17 @@ function DeleteConfirmDialog({
   goal: GoalWithProgress
   onClose: () => void
 }) {
+  const { toast } = useToast()
   const handleDelete = async () => {
     try {
       await deleteGoal({ id: goal.id })
       onClose()
     } catch (err) {
-      console.error('Failed to delete goal:', err)
+      toast({
+        title: 'Not deleted. Please try again.',
+        description: getErrorMessage(err),
+        variant: 'destructive',
+      })
     }
   }
 
@@ -715,59 +846,38 @@ function DeleteConfirmDialog({
   )
 }
 
-function getCycleInfo(goal: GoalWithProgress) {
-  if (goal.frequency !== 'CUSTOM' || !goal.cycleLength || !goal.cycleUnit) {
-    return null
-  }
+function PeriodInfo({
+  goal,
+  today,
+}: {
+  goal: GoalWithProgress
+  today: string
+}) {
+  const period = getPeriod(goal, today)
+  const isUpcoming =
+    goal.frequency === 'CUSTOM' && storedDay(goal.startDate) > today
 
-  const now = new Date()
-  const startDate = new Date(goal.startDate)
-  const msPerDay = 24 * 60 * 60 * 1000
-  let cycleDuration: number
-
-  // Calculate cycle duration in milliseconds
-  switch (goal.cycleUnit) {
-    case 'days':
-      cycleDuration = goal.cycleLength * msPerDay
-      break
-    case 'weeks':
-      cycleDuration = goal.cycleLength * 7 * msPerDay
-      break
-    case 'months':
-      // Approximate months as 30.44 days
-      cycleDuration = goal.cycleLength * 30.44 * msPerDay
-      break
-    default:
-      return null
-  }
-
-  // Calculate current cycle number and next cycle date
-  const timeSinceStart = now.getTime() - startDate.getTime()
-  const currentCycle = Math.floor(timeSinceStart / cycleDuration) + 1
-  let nextCycleDate: Date
-
-  // Calculate next cycle date more accurately based on unit
-  switch (goal.cycleUnit) {
-    case 'days':
-      nextCycleDate = addDays(startDate, currentCycle * goal.cycleLength)
-      break
-    case 'weeks':
-      nextCycleDate = addWeeks(startDate, currentCycle * goal.cycleLength)
-      break
-    case 'months':
-      nextCycleDate = addMonths(startDate, currentCycle * goal.cycleLength)
-      break
-    default:
-      nextCycleDate = new Date(
-        startDate.getTime() + currentCycle * cycleDuration,
-      )
-  }
-
-  return {
-    currentCycle,
-    nextCycleDate,
-    cycleText: `Every ${goal.cycleLength} ${goal.cycleUnit}`,
-  }
+  return (
+    <>
+      <span>
+        {goal.frequency === 'CUSTOM' && period
+          ? `Cycle ${period.index + 1}`
+          : goal.frequency.toLowerCase().replace('_', ' ')}
+      </span>
+      {period && (
+        <>
+          <span>•</span>
+          <span>
+            {isUpcoming ? 'Starts ' : 'Resets '}
+            {formatDistanceToNow(
+              startOfDay(isUpcoming ? period.start : period.end),
+              { addSuffix: true },
+            )}
+          </span>
+        </>
+      )}
+    </>
+  )
 }
 
 const CATEGORIES = [
@@ -859,112 +969,14 @@ function Filters({
   )
 }
 
-function needsAttention(goal: GoalWithProgress): boolean {
-  const now = new Date()
-  const lastUpdate = goal.progress[0]?.date
-    ? new Date(goal.progress[0].date)
-    : null
-  const startOfToday = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    now.getDate(),
-  )
-
-  // For daily goals, check if updated today
-  if (goal.frequency === 'DAILY') {
-    return lastUpdate === null || lastUpdate < startOfToday
-  }
-
-  // For weekly goals, check if it's been updated this week and if it's Thursday or later
-  if (goal.frequency === 'WEEKLY') {
-    const dayOfWeek = now.getDay() // 0 = Sunday, 6 = Saturday
-    const isLateInWeek = dayOfWeek >= 4 // Thursday or later
-    const startOfWeek = new Date(startOfToday)
-    startOfWeek.setDate(startOfToday.getDate() - dayOfWeek)
-    return isLateInWeek && (!lastUpdate || lastUpdate < startOfWeek)
-  }
-
-  // For monthly goals, check if it's been updated this month and if it's the 25th or later
-  if (goal.frequency === 'MONTHLY') {
-    const dayOfMonth = now.getDate()
-    const isLateInMonth = dayOfMonth >= 25
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1)
-    return isLateInMonth && (!lastUpdate || lastUpdate < startOfMonth)
-  }
-
-  // For annual goals with a target value (like reading 12 books)
-  if (
-    goal.frequency === 'ANNUAL' &&
-    goal.type === 'COUNTABLE' &&
-    goal.targetValue
-  ) {
-    const startDate = new Date(goal.startDate)
-
-    // Calculate the end of the annual period (1 year from start)
-    const endDate = new Date(startDate)
-    endDate.setFullYear(endDate.getFullYear() + 1)
-
-    // If the goal has already ended, don't show it
-    if (now > endDate) return false
-
-    // Calculate progress expected at this point
-    const totalDuration = endDate.getTime() - startDate.getTime()
-    const elapsedDuration = now.getTime() - startDate.getTime()
-    const progressPercent = elapsedDuration / totalDuration
-
-    // Calculate expected progress at this point
-    const expectedProgress = Math.floor(progressPercent * goal.targetValue)
-    const currentProgress = goal.progress[0]?.value || 0
-
-    // Show in Today's Focus if behind expected progress
-    return currentProgress < expectedProgress
-  }
-
-  // For custom frequency goals
-  if (goal.frequency === 'CUSTOM' && goal.cycleLength && goal.cycleUnit) {
-    const cycleInfo = getCycleInfo(goal)
-    if (!cycleInfo) return false
-
-    const nextCycleDate = cycleInfo.nextCycleDate
-    const currentCycleStart = new Date(nextCycleDate)
-
-    // Calculate cycle start based on unit
-    switch (goal.cycleUnit) {
-      case 'days':
-        currentCycleStart.setDate(
-          currentCycleStart.getDate() - goal.cycleLength,
-        )
-        break
-      case 'weeks':
-        currentCycleStart.setDate(
-          currentCycleStart.getDate() - goal.cycleLength * 7,
-        )
-        break
-      case 'months':
-        currentCycleStart.setMonth(
-          currentCycleStart.getMonth() - goal.cycleLength,
-        )
-        break
-    }
-
-    // Calculate how far we are through the cycle
-    const cycleDuration = nextCycleDate.getTime() - currentCycleStart.getTime()
-    const timeElapsed = now.getTime() - currentCycleStart.getTime()
-    const percentComplete = timeElapsed / cycleDuration
-
-    // Show in focus for the last 25% of the cycle
-    const REMINDER_THRESHOLD = 0.75 // 75% through the cycle
-    if (percentComplete >= REMINDER_THRESHOLD) {
-      // Check if we've updated during this cycle
-      return !lastUpdate || lastUpdate < currentCycleStart
-    }
-  }
-
-  return false
-}
-
 export function DashboardPage() {
-  const { data: goals = [], isLoading } = useQuery(getGoals)
+  const { data: goals = [], isLoading } = useQuery(
+    getGoals,
+    { timeZone: getTimeZone() },
+    // Keep a page left open overnight on the right day.
+    { refetchOnWindowFocus: true, refetchInterval: 5 * 60 * 1000 },
+  )
+  const today = getToday()
   const [selectedGoal, setSelectedGoal] = useState<GoalWithProgress | null>(
     null,
   )
@@ -978,7 +990,9 @@ export function DashboardPage() {
     frequency: 'ALL',
   })
 
-  const goalsNeedingAttention = goals.filter(needsAttention)
+  const goalsNeedingAttention = goals.filter(goal =>
+    needsAttention(goal, getCurrentValue(goal), today),
+  )
   const filteredGoals = goals.filter(goal => {
     // Category filter
     if (filters.categories.size > 0 && !filters.categories.has(goal.category)) {
@@ -1142,79 +1156,7 @@ export function DashboardPage() {
                           </div>
                         )}
                         <div className='flex items-center gap-2 text-xs text-muted-foreground'>
-                          {goal.frequency === 'CUSTOM' ? (
-                            <>
-                              {(() => {
-                                const cycleInfo = getCycleInfo(goal)
-                                if (!cycleInfo) return null
-                                return (
-                                  <>
-                                    <span>Cycle {cycleInfo.currentCycle}</span>
-                                    <span>•</span>
-                                    <span>
-                                      Next:{' '}
-                                      {formatDistanceToNow(
-                                        cycleInfo.nextCycleDate,
-                                        { addSuffix: true },
-                                      )}
-                                    </span>
-                                  </>
-                                )
-                              })()}
-                            </>
-                          ) : (
-                            <>
-                              <span>
-                                {goal.frequency.toLowerCase().replace('_', ' ')}
-                              </span>
-                              <span>•</span>
-                              <span>
-                                {(() => {
-                                  const now = new Date()
-                                  let nextReset: Date
-
-                                  switch (goal.frequency) {
-                                    case 'DAILY':
-                                      nextReset = new Date(now)
-                                      nextReset.setDate(nextReset.getDate() + 1)
-                                      nextReset.setHours(0, 0, 0, 0)
-                                      break
-                                    case 'WEEKLY':
-                                      nextReset = new Date(now)
-                                      // Get to next Sunday
-                                      nextReset.setDate(
-                                        nextReset.getDate() +
-                                          (7 - nextReset.getDay()),
-                                      )
-                                      nextReset.setHours(0, 0, 0, 0)
-                                      break
-                                    case 'MONTHLY':
-                                      nextReset = new Date(
-                                        now.getFullYear(),
-                                        now.getMonth() + 1,
-                                        1,
-                                      )
-                                      break
-                                    case 'ANNUAL':
-                                      const startDate = new Date(goal.startDate)
-                                      nextReset = new Date(startDate)
-                                      // Set to this year's anniversary
-                                      nextReset.setFullYear(now.getFullYear())
-                                      // If we're past this year's anniversary, set to next year
-                                      if (now > nextReset) {
-                                        nextReset.setFullYear(
-                                          now.getFullYear() + 1,
-                                        )
-                                      }
-                                      break
-                                    default:
-                                      return null
-                                  }
-                                  return `Resets ${formatDistanceToNow(nextReset, { addSuffix: true })}`
-                                })()}
-                              </span>
-                            </>
-                          )}
+                          <PeriodInfo goal={goal} today={today} />
                         </div>
                       </div>
                       {/* Desktop actions */}

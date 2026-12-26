@@ -175,8 +175,6 @@ export function NoteList({
                     </p>
                   )}
                   <div className='text-pretty text-sm text-muted-foreground'>
-                    <span>By {note.user.username}</span>
-                    <span className='mx-2'>•</span>
                     <span>
                       updated <time>{timeSince(new Date(note.updatedAt))}</time>
                     </span>
