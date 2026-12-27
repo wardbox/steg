@@ -25,10 +25,11 @@ import { Skeleton } from '../../client/components/ui/skeleton'
 interface NavProps extends React.HTMLAttributes<HTMLElement> {
   user?: User | null
   userLoading?: boolean
+  wide?: boolean
 }
 
 const Nav = React.forwardRef<HTMLElement, NavProps>(
-  ({ user, userLoading, ...props }, ref) => {
+  ({ user, userLoading, wide, ...props }, ref) => {
     const [open, setOpen] = useState(false)
     const [dropdownOpen, setDropdownOpen] = useState(false)
     const prefetch = usePrefetch()
@@ -40,10 +41,15 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
     return (
       <nav
         ref={ref}
-        className={cn('w-full border-b bg-background', props.className)}
+        className={cn('bg-brand-accent w-full', props.className)}
         {...props}
       >
-        <div className='mx-auto max-w-3xl px-4 sm:px-6'>
+        <div
+          className={cn(
+            'px-4',
+            wide ? 'sm:px-[5%]' : 'mx-auto max-w-3xl sm:px-6',
+          )}
+        >
           <div className='flex h-16 items-center justify-between'>
             <div className='flex items-center gap-5 sm:gap-8'>
               <Link
@@ -51,14 +57,16 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                 className='flex items-center'
                 onMouseEnter={() => prefetch('/', undefined, { assets: true })}
               >
-                <span className='text-2xl tracking-tight'>steg</span>
+                <span className='text-3xl font-extrabold tracking-[-0.045em]'>
+                  steg
+                </span>
               </Link>
               <Link
                 to='/dashboard'
                 onMouseEnter={() =>
                   prefetch('/dashboard', undefined, { assets: true })
                 }
-                className='text-base text-muted-foreground hover:text-foreground'
+                className='text-base font-medium underline-offset-4 hover:underline'
               >
                 dashboard
               </Link>
@@ -67,7 +75,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                 onMouseEnter={() =>
                   prefetch('/journal', undefined, { assets: true })
                 }
-                className='text-base text-muted-foreground hover:text-foreground'
+                className='text-base font-medium underline-offset-4 hover:underline'
               >
                 journal
               </Link>
@@ -91,15 +99,12 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                             variant='ghost'
                             size='icon'
                             aria-label='Account'
-                            className='rounded-none'
+                            className='hover:bg-white/40'
                           >
                             <UserIcon size={16} />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent
-                          align='end'
-                          className='rounded-none'
-                        >
+                        <DropdownMenuContent align='end'>
                           <Link
                             to='/profile/:id'
                             params={{ id: user.id }}
@@ -129,17 +134,14 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                         <Button
                           asChild
                           variant='ghost'
-                          className='rounded-none text-base font-normal'
+                          className='text-base hover:bg-white/40'
                         >
                           <Link to='/login' className='flex items-center gap-2'>
                             <SignIn size={16} />
                             log in
                           </Link>
                         </Button>
-                        <Button
-                          asChild
-                          className='rounded-none text-base font-normal'
-                        >
+                        <Button asChild className='text-base'>
                           <Link to='/signup'>sign up</Link>
                         </Button>
                       </div>
@@ -155,19 +157,14 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                     variant='ghost'
                     size='icon'
                     aria-label='Menu'
-                    className='rounded-none'
+                    className='hover:bg-white/40'
                   >
                     <List size={16} />
                   </Button>
                 </SheetTrigger>
-                <SheetContent
-                  side='right'
-                  className='w-[300px] rounded-none p-0'
-                >
+                <SheetContent side='right' className='w-[300px] p-0'>
                   <SheetHeader className='p-6'>
-                    <SheetTitle className='text-lg font-medium tracking-tight'>
-                      menu
-                    </SheetTitle>
+                    <SheetTitle className='text-lg'>menu</SheetTitle>
                   </SheetHeader>
                   <div className='flex flex-col gap-1 p-2'>
                     {userLoading ? (
@@ -197,14 +194,11 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                         <Button
                           asChild
                           variant='outline'
-                          className='h-11 w-full rounded-none text-base'
+                          className='h-11 w-full text-base'
                         >
                           <Link to='/login'>log in</Link>
                         </Button>
-                        <Button
-                          asChild
-                          className='h-11 w-full rounded-none text-base'
-                        >
+                        <Button asChild className='h-11 w-full text-base'>
                           <Link to='/signup'>sign up</Link>
                         </Button>
                       </div>

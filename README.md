@@ -94,6 +94,11 @@ Feel free to open an issue or submit a pull request.
 - [Terms of Service](https://steg.app/terms)
 - [Support](https://steg.app/support)
 
+## Credits
+
+The stegosaurus is an engraving from O. C. Marsh's _The Dinosaurs of North
+America_ (1896), which is out of copyright.
+
 ## License
 
 MIT License - feel free to use this in your own projects!

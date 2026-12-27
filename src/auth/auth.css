@@ -1,6 +1,6 @@
 .login input {
   color: hsl(var(--foreground));
-  @apply !rounded-none !border !bg-background;
+  @apply !rounded-md !border !border-input !bg-background;
 }
 
 .login svg {
@@ -8,7 +8,7 @@
 }
 
 .login button {
-  @apply !rounded-none !text-base;
+  @apply !rounded-md !text-base !font-bold;
 }
 
 .login span {
@@ -57,5 +57,5 @@
 }
 
 .login h2 {
-  @apply !font-normal;
+  @apply !font-extrabold;
 }

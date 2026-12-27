@@ -1,126 +1,79 @@
 import { Link } from 'wasp/client/router'
 import { Button } from '../client/components/ui/button'
-import {
-  CATEGORY_COLORS,
-  CategoryDot,
-  ProgressDots,
-} from '../goals/components/category'
-import { cn } from '../lib/utils'
+import { ProgressDots } from '../goals/components/progress-dots'
+import { Quote } from '../journal/quote'
+import { Engraving } from '../root/components/engraving'
 
 const FEATURES = [
   'Check in with a number, or a yes or no.',
   'See what still needs you today.',
   'Get an email only when you fall behind.',
+  'Free and open source.',
 ]
 
 const UPDATES = [
-  { category: 'HEALTH', name: 'run', change: '+1', value: 2, target: 3 },
-  {
-    category: 'EDUCATION',
-    name: 'read books',
-    change: '+1',
-    value: 5,
-    target: 12,
-  },
-] as const
-
-function Quote({
-  category,
-  children,
-}: {
-  category: keyof typeof CATEGORY_COLORS
-  children: string
-}) {
-  return (
-    <span
-      className={cn('border-b-2 pb-0.5', CATEGORY_COLORS[category].underline)}
-    >
-      {children}
-    </span>
-  )
-}
+  { name: 'run', value: 2, target: 3 },
+  { name: 'read 12 books', value: 5, target: 12 },
+]
 
 export default function Landing() {
   return (
-    <div className='mx-auto max-w-3xl px-4 pb-20 pt-14 sm:px-6 sm:pt-20'>
-      <h1 className='text-7xl leading-none sm:text-8xl'>steg</h1>
-      <p className='mt-4 text-xl text-muted-foreground'>
-        <span className='italic'>noun</span> /steːɡ/
-      </p>
-
-      <p className='mt-10 text-3xl leading-tight tracking-tight sm:text-4xl'>
-        step{' '}
-        <span className='text-lg italic tracking-normal text-muted-foreground'>
-          [noun]
-        </span>{' '}
-        a stage in progress
-      </p>
-      <p className='mt-3 italic text-muted-foreground'>
-        Humanity made a big step forward with the invention of the wheel.
-      </p>
-
-      <p className='mt-10 text-lg'>
-        Track goals for the day, the week, the month or the year.
-      </p>
-      <div className='mt-5 flex flex-wrap items-center gap-x-5 gap-y-3'>
-        <Button asChild className='h-12 rounded-none px-8 text-base'>
-          <Link to='/signup'>sign up</Link>
-        </Button>
-        <span className='text-sm text-muted-foreground'>
-          free and open source
-        </span>
-      </div>
-
-      <section className='mt-20 grid gap-x-12 gap-y-6 border-t pt-8 sm:grid-cols-[1fr_2fr]'>
-        <div>
-          <h2 className='text-2xl'>in a sentence</h2>
-          <p className='mt-2 text-muted-foreground'>
+    <>
+      <section className='bg-brand-accent relative overflow-hidden px-4 pt-6 sm:px-[5%] lg:min-h-[min(calc(100svh-4rem),50rem)]'>
+        <div className='relative z-10 flex flex-col items-start lg:w-[22rem]'>
+          <h1 className='text-[clamp(2.9rem,4.2vw,4.1rem)] leading-none'>
+            Goals for the&nbsp;day, the&nbsp;week, the&nbsp;month
+            or&nbsp;the&nbsp;year
+          </h1>
+          <p className='mt-6 max-w-[17rem] text-lg leading-snug'>
             Write about your day and your goals update themselves.
           </p>
+          <Button asChild className='mt-6 h-[52px] px-7 text-lg'>
+            <Link to='/signup'>sign up</Link>
+          </Button>
         </div>
-        <div>
-          <p className='text-xl leading-9'>
-            <Quote category='HEALTH'>three laps of the park before work</Quote>,
-            legs are dead. <Quote category='EDUCATION'>finished Piranesi</Quote>{' '}
-            in the bath, so good.
+        <Engraving
+          sizes='(min-width: 1440px) 1180px, (min-width: 1024px) 82vw, 108vw'
+          alt='Engraving of a stegosaurus skeleton, 1896'
+          className='-ml-[3%] mt-10 h-auto w-[108%] max-w-none lg:absolute lg:bottom-3 lg:right-0 lg:m-0 lg:w-[min(82%,1180px)]'
+        />
+      </section>
+
+      <div className='grid gap-x-[8%] gap-y-14 px-4 py-16 sm:px-[5%] sm:py-20 lg:grid-cols-[3fr_2fr]'>
+        <section>
+          <h2 className='text-2xl'>an example entry</h2>
+          <p className='mt-4 max-w-[36rem] text-xl leading-9'>
+            <Quote>three laps of the park before work</Quote>, legs are dead.{' '}
+            <Quote>finished Piranesi</Quote> in the bath, so good.
           </p>
-          <ul className='mt-5'>
-            {UPDATES.map(({ category, name, change, value, target }) => (
+          <ul className='mt-6 max-w-[36rem] border-b'>
+            {UPDATES.map(({ name, value, target }) => (
               <li
                 key={name}
-                className='flex flex-wrap items-center gap-x-3 gap-y-1 py-2'
+                className='flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t py-3'
               >
-                <CategoryDot category={category} />
-                <span>
-                  {name}{' '}
-                  <span className='tabular-nums text-muted-foreground'>
-                    {change}
-                  </span>
+                <span className='text-lg font-semibold'>
+                  {name} <span className='font-normal tabular-nums'>+1</span>
                 </span>
-                <span className='ml-auto flex items-center gap-3'>
-                  <ProgressDots
-                    category={category}
-                    value={value}
-                    target={target}
-                  />
-                  <span className='text-sm tabular-nums text-muted-foreground'>
+                <span className='flex items-center gap-2.5'>
+                  <ProgressDots value={value} target={target} />
+                  <span className='font-medium tabular-nums'>
                     {value} / {target}
                   </span>
                 </span>
               </li>
             ))}
           </ul>
-        </div>
-      </section>
-
-      <section className='mt-16 grid gap-x-12 gap-y-6 border-t pt-8 sm:grid-cols-[1fr_2fr]'>
-        <h2 className='text-2xl'>in use</h2>
-        <ul className='space-y-3 text-lg'>
-          {FEATURES.map(feature => (
-            <li key={feature}>{feature}</li>
-          ))}
-        </ul>
-      </section>
-    </div>
+        </section>
+        <section>
+          <h2 className='text-2xl'>the rest of it</h2>
+          <ul className='mt-4 space-y-3 text-lg'>
+            {FEATURES.map(feature => (
+              <li key={feature}>{feature}</li>
+            ))}
+          </ul>
+        </section>
+      </div>
+    </>
   )
 }

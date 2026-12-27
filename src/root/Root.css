@@ -56,18 +56,21 @@ body {
 @layer base {
   :root {
     --background: 0 0% 100%;
-    --foreground: 0 0% 7%;
+    --foreground: 149 52% 19%;
 
-    --primary: 0 0% 7%;
+    --brand-primary: 149 52% 19%;
+    --brand-accent: 340 80% 84%;
+
+    --primary: 149 52% 19%;
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 0 0% 96%;
-    --secondary-foreground: 0 0% 7%;
+    --secondary: 341 77% 97%;
+    --secondary-foreground: 149 52% 19%;
 
-    --accent: 0 0% 94%;
-    --accent-foreground: 0 0% 7%;
+    --accent: 341 78% 95%;
+    --accent-foreground: 149 52% 19%;
 
-    --success: 154 45% 34%;
+    --success: 149 52% 19%;
     --success-foreground: 0 0% 100%;
     --warning: 40 80% 45%;
     --warning-foreground: 0 0% 7%;
@@ -77,28 +80,29 @@ body {
     --info-foreground: 0 0% 100%;
 
     /* UI elements */
-    --muted: 0 0% 86%;
-    --muted-foreground: 0 0% 40%;
+    --muted: 339 68% 85%;
+    --muted-foreground: 148 22% 32%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 7%;
+    --popover-foreground: 149 52% 19%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 7%;
-    --border: 0 0% 87%;
-    --input: 0 0% 90%;
-    --ring: 0 0% 7%;
+    --card-foreground: 149 52% 19%;
+    --border: 339 68% 85%;
+    --input: 147 13% 48%;
+    --ring: 149 52% 19%;
 
-    --radius: 0px;
+    --radius: 8px;
   }
 }
 
 @layer base {
   html {
     @apply scroll-smooth antialiased;
+    accent-color: hsl(var(--primary));
   }
 
   body {
     font-family:
-      'Inter Variable',
+      'Schibsted Grotesk Variable',
       Helvetica,
       Arial,
       system-ui,
@@ -115,14 +119,24 @@ body {
   h5,
   h6 {
     font-family:
-      'Inter Variable',
+      'Schibsted Grotesk Variable',
       Helvetica,
       Arial,
       system-ui,
       -apple-system,
       sans-serif;
-    @apply font-normal tracking-tight;
-    letter-spacing: -0.035em;
+    @apply font-bold;
+    letter-spacing: -0.03em;
+  }
+
+  h1 {
+    @apply font-extrabold;
+    letter-spacing: -0.045em;
+  }
+
+  h3 {
+    @apply font-semibold;
+    letter-spacing: -0.01em;
   }
 
   /* Numbers should be bold and monospaced */

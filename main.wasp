@@ -4,6 +4,8 @@ app steg {
   },
   title: "steg - minimal goal tracking",
   head: [
+    "<meta name='theme-color' content='#f7b6cc'>",
+    "<link rel='apple-touch-icon' href='/apple-touch-icon.png'>",
     "<meta name='description' content='A minimal, clean goal tracking app focused on daily progress and habit formation.'>",
     
     "<meta property='og:url' content='https://getsteg.app'>",

@@ -1,4 +1,4 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from 'wasp/client/auth'
 import { MotionConfig } from 'motion/react'
 import { MotionProvider } from '../motion/motion-provider'
@@ -9,11 +9,13 @@ import { ScrollToTop } from './components/scroll-to-top'
 import { Toaster } from './components/toaster'
 import { transitions } from '../motion/transitionPresets'
 import './Root.css'
-import '@fontsource-variable/inter'
-import '@fontsource-variable/inter/wght-italic.css'
+import '@fontsource-variable/schibsted-grotesk'
+import '@fontsource-variable/schibsted-grotesk/wght-italic.css'
 
 export default function Root() {
   const { data: user, isLoading } = useAuth()
+  // The landing page runs the full width of the window.
+  const wide = useLocation().pathname === '/'
 
   return (
     <MotionConfig reducedMotion='user' transition={transitions.snappy}>
@@ -21,14 +23,14 @@ export default function Root() {
         <MotionProvider>
           <div className='flex min-h-screen flex-col bg-background'>
             <header>
-              <Nav user={user} userLoading={isLoading} />
+              <Nav user={user} userLoading={isLoading} wide={wide} />
             </header>
             <main className='flex-1'>
               <Outlet />
             </main>
             <Toaster />
             <ScrollToTop />
-            <Footer />
+            <Footer wide={wide} />
           </div>
         </MotionProvider>
       </ThemeProvider>
