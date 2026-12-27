@@ -9,7 +9,7 @@ import { Link } from 'react-router-dom'
 import './auth.css'
 
 import type { CustomizationOptions } from 'wasp/client/auth'
-import { Footprints } from '@phosphor-icons/react'
+import { Engraving } from '../root/components/engraving'
 
 export const authAppearance: CustomizationOptions['appearance'] = {
   colors: {
@@ -22,9 +22,7 @@ export const authAppearance: CustomizationOptions['appearance'] = {
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className='mx-auto flex max-w-xl flex-col items-center px-12 py-24 pt-12 font-sans animate-in fade-in sm:px-0 2xl:py-48'>
-      <div className='circle mb-8 flex h-16 w-16 items-center justify-center bg-primary text-primary-foreground'>
-        <Footprints size={32} weight='bold' />
-      </div>
+      <Engraving sizes='256px' className='mb-8 h-auto w-64' />
       {children}
     </div>
   )

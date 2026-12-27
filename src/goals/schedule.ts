@@ -209,7 +209,7 @@ export function isBehind(
   return (value ?? 0) < goal.targetValue
 }
 
-/** Whether a goal belongs in "today's focus" on the dashboard. */
+/** Whether a goal still needs a check-in today. */
 export function needsAttention(
   goal: Schedule & Target,
   value: number | null,
@@ -228,6 +228,16 @@ export function needsAttention(
     default:
       return true
   }
+}
+
+/** Whether a goal is listed under "today": anything daily, and anything due. */
+export function isForToday(
+  goal: Schedule & Target,
+  value: number | null,
+  today: Day,
+): boolean {
+  if (hasEnded(goal, today)) return false
+  return goal.frequency === 'DAILY' || needsAttention(goal, value, today)
 }
 
 /**

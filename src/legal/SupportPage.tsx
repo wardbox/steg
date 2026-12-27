@@ -13,7 +13,7 @@ export default function Support() {
       className='mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:px-8'
     >
       <div className='space-y-8'>
-        <h1 className='text-4xl font-light tracking-tight'>support</h1>
+        <h1 className='text-4xl'>support</h1>
 
         <div className='space-y-8 text-sm text-muted-foreground'>
           <section className='space-y-4'>

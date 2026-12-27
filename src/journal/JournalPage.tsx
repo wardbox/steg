@@ -11,18 +11,19 @@ import {
 } from 'wasp/client/operations'
 import { Button } from '../client/components/ui/button'
 import { Textarea } from '../client/components/ui/textarea'
-import { LineBullet, LINES } from '../goals/components/line-bullet'
 import { addDays, localDay } from '../goals/schedule'
 import { useToast } from '../hooks/use-toast'
 import { cn, getErrorMessage } from '../lib/utils'
+import { PageHeader } from '../root/components/page-header'
 import { MAX_ENTRY_LENGTH } from './limits'
 import { type JournalEntry, type JournalUpdate } from './operations'
+import { Quote } from './quote'
 
 const { timeZone } = Intl.DateTimeFormat().resolvedOptions()
 
-const primaryButton = 'h-11 rounded-none px-5 text-base'
+const primaryButton = 'h-11 px-5 text-base'
 const quietButton =
-  'h-11 rounded-none px-3 text-base text-muted-foreground hover:text-foreground'
+  'h-11 px-3 text-base text-muted-foreground hover:text-foreground'
 
 function dayName(day: string): string {
   const today = localDay(new Date(), timeZone)
@@ -38,31 +39,25 @@ function dayName(day: string): string {
     .toLowerCase()
 }
 
-/** The entry with the words behind each update underlined in its line color. */
+/** The entry with the words behind each update underlined. */
 function EntryText({ entry }: { entry: JournalEntry }) {
   const { content, goalUpdates } = entry
   const marks = goalUpdates
     .filter(({ status }) => status !== 'UNDONE')
-    .map(({ quote, goal }) => ({
+    .map(({ quote }) => ({
       start: quote ? content.toLowerCase().indexOf(quote.toLowerCase()) : -1,
       length: quote.length,
-      category: goal.category,
     }))
     .filter(({ start }) => start >= 0)
     .sort((a, b) => a.start - b.start)
 
   const parts: React.ReactNode[] = []
   let position = 0
-  for (const { start, length, category } of marks) {
+  for (const { start, length } of marks) {
     if (start < position) continue
     parts.push(
       content.slice(position, start),
-      <span
-        key={start}
-        className={cn('border-b-4 pb-0.5', LINES[category].dot)}
-      >
-        {content.slice(start, start + length)}
-      </span>,
+      <Quote key={start}>{content.slice(start, start + length)}</Quote>,
     )
     position = start + length
   }
@@ -102,7 +97,7 @@ function UpdateRow({
   const button = (label: string, on: boolean) => (
     <Button
       variant='outline'
-      className='h-10 rounded-none border-2 border-foreground px-4 hover:bg-foreground hover:text-background'
+      className='h-11 px-4 text-base'
       disabled={isSaving}
       aria-label={`${label}: ${goal.name}`}
       onClick={() => set(on)}
@@ -119,10 +114,14 @@ function UpdateRow({
           isUndone && 'opacity-50',
         )}
       >
-        <LineBullet category={goal.category} className='h-8 w-8 text-base' />
         <span className='min-w-0 break-words'>
           <span className='font-semibold lowercase'>{goal.name}</span>{' '}
-          <span className={cn('tabular-nums', isUndone && 'line-through')}>
+          <span
+            className={cn(
+              'tabular-nums text-muted-foreground',
+              isUndone && 'line-through',
+            )}
+          >
             {change}
           </span>
           {day !== entryDay && (
@@ -194,8 +193,8 @@ function Entry({
   }
 
   return (
-    <li className='border-t-4 border-foreground pt-4'>
-      <h2 className='text-xl font-semibold'>
+    <li className='border-t pt-6'>
+      <h2 className='text-xl'>
         {dayName(day)}{' '}
         <span className='text-base font-normal text-muted-foreground'>
           {entry.createdAt.toLocaleTimeString([], {
@@ -215,14 +214,14 @@ function Entry({
             value={draft}
             maxLength={MAX_ENTRY_LENGTH}
             onChange={event => setDraft(event.target.value)}
-            className='min-h-40 rounded-none border-2 border-foreground text-lg'
+            className='min-h-40 text-lg'
           />
         )}
       </div>
 
       {suggested.length > 0 && (
-        <div className='mt-4 bg-muted px-4 py-3'>
-          <h3 className='text-base font-semibold'>did these count?</h3>
+        <div className='mt-4 rounded-lg bg-secondary px-4 py-3'>
+          <h3 className='text-base'>did these count?</h3>
           <ul>
             {suggested.map(update => (
               <UpdateRow key={update.id} update={update} entryDay={day} />
@@ -348,11 +347,11 @@ export function JournalPage() {
   }
 
   return (
-    <div className='mx-auto max-w-3xl space-y-12 px-4 py-10 sm:px-6 sm:py-14'>
-      <section>
-        <h1 className='text-6xl font-semibold sm:text-7xl'>journal</h1>
+    <>
+      <PageHeader title='journal' />
+      <div className='mx-auto max-w-3xl space-y-12 px-4 pb-16 pt-6 sm:px-6 sm:pt-8'>
         <form
-          className='mt-8 space-y-3'
+          className='space-y-3'
           onSubmit={event => {
             event.preventDefault()
             void save(true)
@@ -370,7 +369,7 @@ export function JournalPage() {
                 void save(true)
               }
             }}
-            className='min-h-40 rounded-none border-2 border-foreground text-lg md:text-lg'
+            className='min-h-40 text-lg md:text-lg'
           />
           <div className='flex flex-wrap gap-2'>
             <Button
@@ -398,22 +397,24 @@ export function JournalPage() {
             </Link>
           </p>
         </form>
-      </section>
 
-      {error ? (
-        <p role='alert'>Your journal didn&apos;t load. Refresh to try again.</p>
-      ) : (
-        <ul className='space-y-10'>
-          {entries?.map(entry => (
-            <Entry
-              key={entry.id}
-              entry={entry}
-              isReading={reading.has(entry.id)}
-              onRead={() => read(entry.id)}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
+        {error ? (
+          <p role='alert'>
+            Your journal didn&apos;t load. Refresh to try again.
+          </p>
+        ) : (
+          <ul className='space-y-10'>
+            {entries?.map(entry => (
+              <Entry
+                key={entry.id}
+                entry={entry}
+                isReading={reading.has(entry.id)}
+                onRead={() => read(entry.id)}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
+    </>
   )
 }

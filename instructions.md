@@ -37,8 +37,7 @@ Two goal types:
 
 Typography:
 
-- Inter Variable for headers
-- Space Grotesk Variable for body text
+- Schibsted Grotesk Variable for everything, extra bold for page titles
 - Tabular numbers for progress indicators
 
 Layout:

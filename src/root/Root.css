@@ -55,63 +55,61 @@ body {
 
 @layer base {
   :root {
-    /* Base colors inspired by NYC subway signage */
-    --background: 0 0% 100%; /* Pure white like subway tiles */
-    --foreground: 0 0% 0%; /* Pure black like subway signage */
+    --background: 0 0% 100%;
+    --foreground: 149 52% 19%;
 
-    /* Primary: NYC Transit Authority Black */
-    --primary: 0 0% 0%;
+    --brand-primary: 149 52% 19%;
+    --brand-accent: 340 80% 84%;
+
+    --primary: 149 52% 19%;
     --primary-foreground: 0 0% 100%;
 
-    /* Secondary: MTA Gray */
-    --secondary: 0 0% 95%;
-    --secondary-foreground: 0 0% 0%;
+    --secondary: 341 77% 97%;
+    --secondary-foreground: 149 52% 19%;
 
-    /* Accent: NYC Subway Lines */
-    --accent: 206 85% 45%; /* A,C,E Blue Line */
-    --accent-foreground: 0 0% 100%;
+    --accent: 341 78% 95%;
+    --accent-foreground: 149 52% 19%;
 
-    /* Status colors based on subway line colors */
-    --success: 145 85% 35%; /* Green Line (4,5,6) */
+    --success: 149 52% 19%;
     --success-foreground: 0 0% 100%;
-    --warning: 40 95% 50%; /* N,Q,R,W Yellow Line */
-    --warning-foreground: 0 0% 0%;
-    --destructive: 354 85% 45%; /* Red Line (1,2,3) */
+    --warning: 40 80% 45%;
+    --warning-foreground: 0 0% 7%;
+    --destructive: 6 62% 42%;
     --destructive-foreground: 0 0% 100%;
-    --info: 206 85% 45%; /* A,C,E Blue Line */
+    --info: 207 59% 41%;
     --info-foreground: 0 0% 100%;
 
     /* UI elements */
-    --muted: 0 0% 85%;
-    --muted-foreground: 0 0% 45%;
+    --muted: 339 68% 85%;
+    --muted-foreground: 148 22% 32%;
     --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 0%;
+    --popover-foreground: 149 52% 19%;
     --card: 0 0% 100%;
-    --card-foreground: 0 0% 0%;
-    --border: 0 0% 90%;
-    --input: 0 0% 90%;
-    --ring: 0 0% 0%;
+    --card-foreground: 149 52% 19%;
+    --border: 339 68% 85%;
+    --input: 147 13% 48%;
+    --ring: 149 52% 19%;
 
-    --radius: 0px;
+    --radius: 8px;
   }
 }
 
 @layer base {
   html {
     @apply scroll-smooth antialiased;
+    accent-color: hsl(var(--primary));
   }
 
-  /* Inter stands in for the Helvetica on the signs */
   body {
     font-family:
-      'Inter Variable',
+      'Schibsted Grotesk Variable',
       Helvetica,
       Arial,
       system-ui,
       -apple-system,
       sans-serif;
     @apply bg-background text-foreground;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
   }
 
   h1,
@@ -121,14 +119,24 @@ body {
   h5,
   h6 {
     font-family:
-      'Inter Variable',
+      'Schibsted Grotesk Variable',
       Helvetica,
       Arial,
       system-ui,
       -apple-system,
       sans-serif;
-    @apply font-semibold tracking-tight;
+    @apply font-bold;
+    letter-spacing: -0.03em;
+  }
+
+  h1 {
+    @apply font-extrabold;
     letter-spacing: -0.045em;
+  }
+
+  h3 {
+    @apply font-semibold;
+    letter-spacing: -0.01em;
   }
 
   /* Numbers should be bold and monospaced */
@@ -161,7 +169,7 @@ body {
   }
 
   .geometric-button {
-    @apply rounded-none border-2 transition-all;
+    @apply rounded-none border-2 transition-colors;
   }
 
   .geometric-button[data-variant='outline'] {
@@ -181,7 +189,7 @@ body {
   }
 
   .geometric-progress-bar {
-    @apply h-full transition-all duration-300;
+    @apply h-full transition-[width] duration-300;
   }
 
   /* Grid layout utilities */
@@ -197,5 +205,14 @@ body {
   /* Add button */
   .add-button {
     @apply circle flex h-14 w-14 items-center justify-center bg-primary text-primary-foreground transition-transform hover:scale-[0.98] active:scale-[0.95];
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
   }
 }

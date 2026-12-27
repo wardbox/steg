@@ -11,7 +11,7 @@ export default function Privacy() {
       className='mx-auto max-w-2xl px-4 py-12 sm:px-6 lg:px-8'
     >
       <div className='space-y-8'>
-        <h1 className='text-4xl font-light tracking-tight'>privacy policy</h1>
+        <h1 className='text-4xl'>privacy policy</h1>
 
         <div className='space-y-4 text-sm text-muted-foreground'>
           <p>

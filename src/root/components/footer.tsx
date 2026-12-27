@@ -1,9 +1,15 @@
 import { Link } from 'wasp/client/router'
+import { cn } from '../../lib/utils'
 
-export function Footer() {
+export function Footer({ wide }: { wide?: boolean }) {
   return (
-    <footer className='mx-auto w-full max-w-5xl px-4 sm:px-6'>
-      <div className='flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t-4 border-foreground py-6 text-sm'>
+    <footer
+      className={cn(
+        'w-full px-4',
+        wide ? 'sm:px-[5%]' : 'mx-auto max-w-3xl sm:px-6',
+      )}
+    >
+      <div className='flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-t py-6 text-sm'>
         <div className='flex flex-wrap gap-x-6'>
           <Link to='/privacy' className='py-2 hover:underline'>
             privacy

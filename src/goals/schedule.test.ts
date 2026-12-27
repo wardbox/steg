@@ -5,6 +5,7 @@ import {
   countsToday,
   getPeriod,
   isBehind,
+  isForToday,
   isTimeZone,
   localDay,
   localTime,
@@ -163,4 +164,13 @@ test('goals go quiet after their end date', () => {
   assert.equal(reminderWindow(ended, 0, '2026-12-25'), '2026-12-25')
   assert.equal(reminderWindow(ended, 0, '2026-12-26'), null)
   assert.equal(needsAttention(ended, 0, '2026-12-26'), false)
+  assert.equal(isForToday(ended, 0, '2026-12-26'), false)
+})
+
+test('today lists daily goals all day and others once they are due', () => {
+  assert.equal(isForToday(goal(), 3, '2026-12-23'), true)
+  const weekly = goal({ frequency: 'WEEKLY' })
+  assert.equal(isForToday(weekly, 1, '2026-12-23'), false)
+  assert.equal(isForToday(weekly, 1, '2026-12-24'), true)
+  assert.equal(isForToday(weekly, 3, '2026-12-24'), false)
 })
