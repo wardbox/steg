@@ -11,7 +11,7 @@ import {
 } from 'wasp/client/operations'
 import { Button } from '../client/components/ui/button'
 import { Textarea } from '../client/components/ui/textarea'
-import { LineBullet, LINES } from '../goals/components/line-bullet'
+import { CATEGORY_COLORS, CategoryDot } from '../goals/components/category'
 import { addDays, localDay } from '../goals/schedule'
 import { useToast } from '../hooks/use-toast'
 import { cn, getErrorMessage } from '../lib/utils'
@@ -38,7 +38,7 @@ function dayName(day: string): string {
     .toLowerCase()
 }
 
-/** The entry with the words behind each update underlined in its line color. */
+/** The entry with the words behind each update underlined in its category's color. */
 function EntryText({ entry }: { entry: JournalEntry }) {
   const { content, goalUpdates } = entry
   const marks = goalUpdates
@@ -59,7 +59,7 @@ function EntryText({ entry }: { entry: JournalEntry }) {
       content.slice(position, start),
       <span
         key={start}
-        className={cn('border-b-4 pb-0.5', LINES[category].dot)}
+        className={cn('border-b-2 pb-0.5', CATEGORY_COLORS[category].underline)}
       >
         {content.slice(start, start + length)}
       </span>,
@@ -102,7 +102,7 @@ function UpdateRow({
   const button = (label: string, on: boolean) => (
     <Button
       variant='outline'
-      className='h-10 rounded-none border-2 border-foreground px-4 hover:bg-foreground hover:text-background'
+      className='h-10 rounded-none border-foreground px-4 font-normal hover:bg-foreground hover:text-background'
       disabled={isSaving}
       aria-label={`${label}: ${goal.name}`}
       onClick={() => set(on)}
@@ -119,10 +119,15 @@ function UpdateRow({
           isUndone && 'opacity-50',
         )}
       >
-        <LineBullet category={goal.category} className='h-8 w-8 text-base' />
+        <CategoryDot category={goal.category} />
         <span className='min-w-0 break-words'>
-          <span className='font-semibold lowercase'>{goal.name}</span>{' '}
-          <span className={cn('tabular-nums', isUndone && 'line-through')}>
+          <span className='lowercase'>{goal.name}</span>{' '}
+          <span
+            className={cn(
+              'tabular-nums text-muted-foreground',
+              isUndone && 'line-through',
+            )}
+          >
             {change}
           </span>
           {day !== entryDay && (
@@ -194,8 +199,8 @@ function Entry({
   }
 
   return (
-    <li className='border-t-4 border-foreground pt-4'>
-      <h2 className='text-xl font-semibold'>
+    <li className='border-t pt-6'>
+      <h2 className='text-xl'>
         {dayName(day)}{' '}
         <span className='text-base font-normal text-muted-foreground'>
           {entry.createdAt.toLocaleTimeString([], {
@@ -215,14 +220,14 @@ function Entry({
             value={draft}
             maxLength={MAX_ENTRY_LENGTH}
             onChange={event => setDraft(event.target.value)}
-            className='min-h-40 rounded-none border-2 border-foreground text-lg'
+            className='min-h-40 rounded-none border border-foreground text-lg'
           />
         )}
       </div>
 
       {suggested.length > 0 && (
-        <div className='mt-4 bg-muted px-4 py-3'>
-          <h3 className='text-base font-semibold'>did these count?</h3>
+        <div className='mt-4 bg-secondary px-4 py-3'>
+          <h3 className='text-base'>did these count?</h3>
           <ul>
             {suggested.map(update => (
               <UpdateRow key={update.id} update={update} entryDay={day} />
@@ -350,7 +355,7 @@ export function JournalPage() {
   return (
     <div className='mx-auto max-w-3xl space-y-12 px-4 py-10 sm:px-6 sm:py-14'>
       <section>
-        <h1 className='text-6xl font-semibold sm:text-7xl'>journal</h1>
+        <h1 className='text-5xl sm:text-6xl'>journal</h1>
         <form
           className='mt-8 space-y-3'
           onSubmit={event => {
@@ -370,7 +375,7 @@ export function JournalPage() {
                 void save(true)
               }
             }}
-            className='min-h-40 rounded-none border-2 border-foreground text-lg md:text-lg'
+            className='min-h-40 rounded-none border border-foreground text-lg md:text-lg'
           />
           <div className='flex flex-wrap gap-2'>
             <Button

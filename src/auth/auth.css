@@ -1,6 +1,6 @@
 .login input {
   color: hsl(var(--foreground));
-  @apply !rounded-none !border-2 !bg-background;
+  @apply !rounded-none !border !bg-background;
 }
 
 .login svg {
@@ -54,4 +54,8 @@
 
 .login-form-footer a {
   @apply underline hover:text-foreground;
+}
+
+.login h2 {
+  @apply !font-normal;
 }

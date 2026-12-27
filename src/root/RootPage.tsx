@@ -10,6 +10,7 @@ import { Toaster } from './components/toaster'
 import { transitions } from '../motion/transitionPresets'
 import './Root.css'
 import '@fontsource-variable/inter'
+import '@fontsource-variable/inter/wght-italic.css'
 
 export default function Root() {
   const { data: user, isLoading } = useAuth()

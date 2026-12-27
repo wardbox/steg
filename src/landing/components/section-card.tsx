@@ -50,7 +50,7 @@ export function SectionCard({
               href={`#${sectionId}`}
               aria-label={`Link to ${title} section`}
               className={cn(
-                'ml-2 text-muted-foreground/50 transition-all hover:text-muted-foreground',
+                'ml-2 text-muted-foreground/50 transition-colors hover:text-muted-foreground',
                 'sm:invisible sm:group-hover:visible',
               )}
               onClick={e => {

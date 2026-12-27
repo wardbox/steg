@@ -40,27 +40,25 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
     return (
       <nav
         ref={ref}
-        className={cn('w-full bg-black pt-3 text-white', props.className)}
+        className={cn('w-full border-b bg-background', props.className)}
         {...props}
       >
-        <div className='mx-auto max-w-5xl px-4 sm:px-6'>
-          <div className='flex h-16 items-center justify-between border-t-2 border-white'>
+        <div className='mx-auto max-w-3xl px-4 sm:px-6'>
+          <div className='flex h-16 items-center justify-between'>
             <div className='flex items-center gap-5 sm:gap-8'>
               <Link
                 to='/'
                 className='flex items-center'
                 onMouseEnter={() => prefetch('/', undefined, { assets: true })}
               >
-                <span className='text-3xl font-semibold tracking-tighter'>
-                  steg
-                </span>
+                <span className='text-2xl tracking-tight'>steg</span>
               </Link>
               <Link
                 to='/dashboard'
                 onMouseEnter={() =>
                   prefetch('/dashboard', undefined, { assets: true })
                 }
-                className='text-base text-white/80 hover:text-white'
+                className='text-base text-muted-foreground hover:text-foreground'
               >
                 dashboard
               </Link>
@@ -69,7 +67,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                 onMouseEnter={() =>
                   prefetch('/journal', undefined, { assets: true })
                 }
-                className='text-base text-white/80 hover:text-white'
+                className='text-base text-muted-foreground hover:text-foreground'
               >
                 journal
               </Link>
@@ -93,7 +91,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                             variant='ghost'
                             size='icon'
                             aria-label='Account'
-                            className='rounded-none hover:bg-white hover:text-black'
+                            className='rounded-none'
                           >
                             <UserIcon size={16} />
                           </Button>
@@ -131,7 +129,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                         <Button
                           asChild
                           variant='ghost'
-                          className='rounded-none text-base hover:bg-white hover:text-black'
+                          className='rounded-none text-base font-normal'
                         >
                           <Link to='/login' className='flex items-center gap-2'>
                             <SignIn size={16} />
@@ -140,7 +138,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                         </Button>
                         <Button
                           asChild
-                          className='rounded-none bg-white text-base text-black hover:bg-white/85'
+                          className='rounded-none text-base font-normal'
                         >
                           <Link to='/signup'>sign up</Link>
                         </Button>
@@ -157,7 +155,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                     variant='ghost'
                     size='icon'
                     aria-label='Menu'
-                    className='rounded-none hover:bg-white hover:text-black'
+                    className='rounded-none'
                   >
                     <List size={16} />
                   </Button>
@@ -179,7 +177,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                         <Link
                           to='/profile/:id'
                           params={{ id: user.id }}
-                          className='w-full p-4 text-left hover:bg-muted'
+                          className='w-full p-4 text-left hover:bg-secondary'
                           onClick={handleNavigation}
                         >
                           profile
@@ -189,7 +187,7 @@ const Nav = React.forwardRef<HTMLElement, NavProps>(
                             logout()
                             handleNavigation()
                           }}
-                          className='w-full p-4 text-left text-destructive hover:bg-muted'
+                          className='w-full p-4 text-left text-destructive hover:bg-secondary'
                         >
                           log out
                         </button>
