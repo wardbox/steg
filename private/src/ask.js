@@ -1,37 +1,31 @@
 // Answers one question: find the pieces, read them, answer, and show the words behind the answer.
+import {
+  dayNumber,
+  explainDates,
+  findPhrases,
+  howLongAgo,
+  toDay,
+  written,
+} from './dates.js'
 import { terms } from './search.js'
 
-const DAY_MS = 864e5
 const READ_CHARS = 5000
-const MAX_TOKENS = 420
+const MAX_NOTES = 260
+const MAX_TOKENS = 400
 
-const dayNumber = day => Date.parse(`${day}T00:00:00Z`) / DAY_MS
-const written = day =>
-  new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
+const INSTRUCTIONS = `You answer a person's question using only excerpts from their own journal. "Me" is the person asking. Each excerpt is headed by its date and how long ago it was. Dates in [square brackets] have been worked out for you and are correct.
 
-function howLongAgo(days) {
-  if (days < 0) return 'after today'
-  if (days === 0) return 'today'
-  if (days === 1) return 'yesterday'
-  if (days < 14) return `${days} days ago`
-  if (days < 60) return `${days} days ago, about ${Math.round(days / 7)} weeks`
-  return `${days} days ago, about ${Math.round(days / 30.44)} months`
-}
+First write "Notes:". Under it, one short line for each excerpt that helps answer this question: the date it happened, then the exact fact. Leave out everything else. If nothing helps, write "- nothing".
+Then write "Answer:" and the answer in one or two sentences.
 
-const INSTRUCTIONS = `You answer a person's question using only excerpts from their own journal. "Me" is the person asking. Each excerpt is headed by its date and how long ago it was.
-How to work:
-- First write "Notes:" with one short line per excerpt that matters: its date and the exact fact. Skip the rest.
-- If something changed over time, the latest date wins.
-- For how many, how much or how long: list every separate item with its date in the notes, leave out duplicates and things only planned, then add up. For time between events, use the "days ago" numbers and subtract.
-- For advice or suggestions: use what the journal says this person likes, owns, does or has tried, and name it.
-- If the excerpts do not contain what is asked, or the question assumes something the journal doesn't say (a different person, place or thing), say that the journal doesn't mention it and what it does mention instead.
-- Then write "Answer:" and the answer in one or two sentences.`
+How to answer:
+- When something changed, the newest entry is the truth. Give that one answer; never say the entries conflict.
+- How many or how much: put each separate item on its own line, numbered. Leave out repeats, other people's things, and things only planned or considered. The answer is the last number, or the sum.
+- First, last, or in what order: write the date each thing happened, not the date it was mentioned, then put them in date order. An earlier date comes first.
+- Time between two events: write both dates, then subtract.
+- Work it out when the entries give you the parts, such as an age, a total or a difference.
+- Suggestions: build them on what this person already owns, likes, does or has tried, and name those things.
+- If the journal never mentions the person, place or thing asked about, say the journal doesn't mention it, and what it does mention that is close.`
 
 /** Takes the best pieces until the page is full, then puts them back in date order. */
 export function choosePieces(pieces, ranked, limit = READ_CHARS) {
@@ -47,17 +41,20 @@ export function choosePieces(pieces, ranked, limit = READ_CHARS) {
 }
 
 export function writePrompt(question, today, chosen) {
+  const days = dayNumber(today)
   let page = ''
   let entryId = null
-  for (const piece of chosen) {
-    if (piece.entryId !== entryId) {
-      entryId = piece.entryId
-      page += `${page && '\n'}## ${written(piece.day)} (${howLongAgo(dayNumber(today) - dayNumber(piece.day))})\n`
+  for (const { entryId: id, day, who = 'Me', text } of chosen) {
+    if (id !== entryId) {
+      entryId = id
+      page += `${page && '\n'}## ${written(day)} (${howLongAgo(days - dayNumber(day))})\n`
     }
-    page += `Me: ${piece.text}\n`
+    page += `${who}: ${explainDates(text, day)}\n`
   }
-  const request = `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${question}`
-  return { instructions: INSTRUCTIONS, request }
+  return {
+    instructions: INSTRUCTIONS,
+    request: `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${explainDates(question, today)}`,
+  }
 }
 
 const sentences = text =>
@@ -87,8 +84,9 @@ export function findSources(question, reply, chosen) {
   const [notes, answer = ''] = reply.split(/^\W*Answer:?\W*/im)
   if (MISSING.test(answer)) return []
   const lines = notes
+    .replace(/^\W*Notes:?/i, '')
     .split('\n')
-    .filter(line => /^\s*(?:[-*•]|\d+\.)/.test(line))
+    .filter(line => line.trim())
   const subject = new Set(terms(`${question} ${answer}`))
   const sources = new Map()
   for (const line of lines.length ? lines : [answer]) {
@@ -132,7 +130,12 @@ export function findSources(question, reply, chosen) {
 const split = reply => reply.split(/^\W*Answer:?\W*/im)[1]?.trim()
 
 export async function* ask({ question, today, search, models, signal }) {
-  const ranked = await search.find(question, models)
+  const [when] = findPhrases(question, today)
+  const ranked = await search.find(
+    question,
+    models,
+    when && { from: toDay(when.from - 1), to: toDay(when.to + 1) },
+  )
   if (!ranked.length) {
     yield {
       answer: 'There are no entries to look through yet.',
@@ -147,6 +150,7 @@ export async function* ask({ question, today, search, models, signal }) {
   let reply = ''
   for await (const text of models.read(writePrompt(question, today, chosen), {
     maxTokens: MAX_TOKENS,
+    maxNotes: MAX_NOTES,
     signal,
   })) {
     reply += text

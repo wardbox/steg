@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { explainDates } from '../src/dates.js'
+
+// 11 June 2025 is a Wednesday.
+const cases = {
+  'saw her yesterday': 'yesterday [Tuesday 10 June 2025]',
+  'ran last Saturday': 'last Saturday [Saturday 7 June 2025]',
+  'ran last Wednesday': 'last Wednesday [Wednesday 4 June 2025]',
+  '5 days ago I ran': '5 days ago [Friday 6 June 2025] I ran',
+  'two weeks ago': 'two weeks ago [around 28 May 2025]',
+  'about a month ago': 'a month ago [2 May 2025 to 22 May 2025]',
+  'moved last month': 'last month [1 May 2025 to 31 May 2025]',
+  'last weekend': 'last weekend [around 8 June 2025]',
+  'last week': 'last week [2 June 2025 to 10 June 2025]',
+  'in the past month': 'past month [12 May 2025 to 11 June 2025]',
+  'the last time I ran': 'the last time I ran',
+  'long ago': 'long ago',
+}
+for (const [text, expected] of Object.entries(cases))
+  test(text, () => {
+    const result = explainDates(text, '2025-06-11')
+    assert.ok(result.includes(expected), result)
+  })
+
+test('last weekend, said on a Sunday, is the one before', () => {
+  assert.match(explainDates('last weekend', '2025-06-15'), /around 8 June 2025/)
+})

@@ -16,7 +16,7 @@ env.useBrowserCache = false
 
 const QUERY = 'Represent this sentence for searching relevant passages: '
 
-export async function loadModels(dir) {
+export async function loadModels(dir, readerPath = join(dir, READER)) {
   if (MODEL_FILES.some(({ path }) => !existsSync(join(dir, path))))
     throw new Error(
       'The journal’s models aren’t here yet. Run “npm run setup” once, then start again.',
@@ -30,7 +30,7 @@ export async function loadModels(dir) {
       AutoModelForSequenceClassification.from_pretrained('rank', {
         dtype: 'fp32',
       }),
-      loadReader(join(dir, READER)),
+      loadReader(readerPath),
     ])
 
   async function embed(texts, isQuestion = false) {
@@ -80,7 +80,15 @@ export async function loadModels(dir) {
   return { embed, rank, read: reader }
 }
 
-async function loadReader(modelPath) {
+/** How each family of model expects a conversation to be laid out, with no hidden thinking. */
+const LAYOUTS = {
+  qwen35: (instructions, request) =>
+    `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n`,
+  gemma4: (instructions, request) =>
+    `<|turn>system\n${instructions}<turn|>\n<|turn>user\n${request}<turn|>\n<|turn>model\n`,
+}
+
+export async function loadReader(modelPath) {
   const llama = await getLlama({ build: 'never', logLevel: 'error' })
   const model = await llama.loadModel({ modelPath })
   const context = await model.createContext({
@@ -88,16 +96,18 @@ async function loadReader(modelPath) {
     batchSize: 512,
   })
   const sequence = context.getSequence()
+  const layout = LAYOUTS[model.fileInfo.metadata.general.architecture]
+  const start = model.tokens.bos != null && model.tokens.shouldPrependBosToken
 
-  /** Reads a prompt and writes the reply, a few letters at a time. */
+  /** Reads a page and writes the reply, a few letters at a time. */
   return async function* read(
     { instructions, request },
-    { maxTokens, signal },
+    { maxNotes, maxTokens, signal },
   ) {
-    const prompt =
-      `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request.replaceAll('<|', '< |')}<|im_end|>\n` +
-      '<|im_start|>assistant\n<think>\n\n</think>\n\n'
-    const tokens = model.tokenize(prompt, true)
+    // Nothing written in an entry can pass for the layout itself.
+    const safe = request.replaceAll('<|', '< |').replaceAll('|>', '| >')
+    const prompt = model.tokenize(layout(instructions, safe), true)
+    const tokens = start ? [model.tokens.bos, ...prompt] : prompt
     // The instructions at the start are the same each time, so they are only read once.
     const seen = sequence.contextTokens
     let same = 0
@@ -111,21 +121,40 @@ async function loadReader(modelPath) {
       await sequence.eraseContextTokenRanges([
         { start: same, end: seen.length },
       ])
-    const written = []
+
+    const reply = []
     let shown = ''
-    for await (const token of sequence.evaluate(
-      tokens.slice(sequence.nextTokenIndex),
-      { temperature: 0 },
-    )) {
-      if (signal?.aborted || model.isEogToken(token)) return
-      written.push(token)
-      const text = model.detokenize(written)
+    const next = () => {
+      const text = model.detokenize(reply)
       // A letter can be split across tokens; wait until it is whole.
-      if (!text.endsWith('\uFFFD')) {
-        yield text.slice(shown.length)
-        shown = text
+      if (text.endsWith('\uFFFD')) return ''
+      const added = text.slice(shown.length)
+      shown = text
+      return added
+    }
+    let input = tokens.slice(sequence.nextTokenIndex)
+    while (input) {
+      let nudge = null
+      for await (const token of sequence.evaluate(input, { temperature: 0 })) {
+        if (signal?.aborted) return
+        const answering = /^\W*Answer:/im.test(shown)
+        const ended = model.isEogToken(token)
+        if (!ended) {
+          reply.push(token)
+          yield next()
+        }
+        if (!answering && (ended || reply.length >= maxNotes)) {
+          // Notes that run on, or stop short, are cut off with a request for the answer.
+          nudge = model.tokenize('\n\nAnswer:')
+          if (!ended) nudge.unshift(token)
+          break
+        }
+        if (ended || reply.length >= maxTokens) return
       }
-      if (written.length >= maxTokens) return
+      if (!nudge) return
+      reply.push(...nudge.slice(-model.tokenize('\n\nAnswer:').length))
+      yield next()
+      input = nudge
     }
   }
 }

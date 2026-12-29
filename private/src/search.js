@@ -147,10 +147,10 @@ export function buildSearch(pieces) {
       .sort((a, b) => scores[b] - scores[a])
       .slice(0, CANDIDATES)
 
-  /** The pieces to read, best first, as positions in `pieces`. */
   return {
     pieces,
-    async find(question, { embed, rank }) {
+    /** The pieces to read, best first, as positions in `pieces`. `when` is the days the question is about, if it says. */
+    async find(question, { embed, rank }, when) {
       if (!pieces.length) return []
       const [meaning] = await embed([question], true)
       const likeness = pieces.map(({ vector }) => {
@@ -158,10 +158,28 @@ export function buildSearch(pieces) {
         for (let i = 0; i < vector.length; i++) sum += vector[i] * meaning[i]
         return sum
       })
-      const candidates = fuse([
-        best(byWords(question), 0),
-        best(likeness),
-      ]).slice(0, CANDIDATES)
+      const wording = byWords(question)
+      const rankings = [best(wording, 0), best(likeness)]
+      // In a conversation, what the person said themselves matters most.
+      if (pieces.some(({ who }) => who && who !== 'Me')) {
+        const own = scores =>
+          scores.map((score, i) => (pieces[i].who === 'Me' ? score : -1))
+        rankings.push(best(own(wording), 0), best(own(likeness)))
+      }
+      const candidates = fuse(rankings).slice(0, CANDIDATES)
+      const inTime = i =>
+        when && pieces[i].day >= when.from && pieces[i].day <= when.to
+      if (when) {
+        const known = new Set(candidates)
+        candidates.push(
+          ...best(
+            likeness.map((score, i) => (inTime(i) ? score : -1)),
+            0,
+          )
+            .filter(i => !known.has(i))
+            .slice(0, 15),
+        )
+      }
       const scores = await rank(
         question,
         candidates.map(i => pieces[i].text),
@@ -170,7 +188,15 @@ export function buildSearch(pieces) {
         .map((i, j) => [i, scores[j]])
         .sort((a, b) => b[1] - a[1])
         .map(([i]) => i)
-      return fuse([ranked, ranked, candidates], 20)
+      return fuse(
+        [
+          ranked,
+          ranked,
+          candidates.slice(0, CANDIDATES),
+          ranked.filter(inTime),
+        ],
+        20,
+      )
     },
   }
 }
