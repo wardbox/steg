@@ -26,3 +26,14 @@ for (const [text, expected] of Object.entries(cases))
 test('last weekend, said on a Sunday, is the one before', () => {
   assert.match(explainDates('last weekend', '2025-06-15'), /around 8 June 2025/)
 })
+
+test('dates without a year get the nearest one', () => {
+  assert.equal(
+    explainDates('since 3/27, not 2/10, and December 30th', '2023-01-19'),
+    'since 3/27 [Monday 27 March 2023], not 2/10, and December 30th [Friday 30 December 2022]',
+  )
+  assert.equal(
+    explainDates('May 5, 2020 at May 5:30', '2023-01-19'),
+    'May 5, 2020 at May 5:30',
+  )
+})

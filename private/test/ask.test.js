@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ask, choosePieces, findSources, writePrompt } from '../src/ask.js'
+import {
+  ask,
+  choosePieces,
+  findSources,
+  workOut,
+  writePrompt,
+} from '../src/ask.js'
 import {
   buildSearch,
   fuse,
@@ -152,4 +158,26 @@ test('an answer arrives in parts and ends with its quotes', async () => {
       done: true,
     },
   ])
+})
+
+test('sums and time gaps are done by code', () => {
+  const dates = '- 20 March 2023: accepted\n- 27 March 2023: first session'
+  assert.equal(
+    workOut('How many weeks had passed when I started?', dates, '2023-04-19'),
+    'Worked out: 20 March 2023 to 27 March 2023 is 7 days or 1 weeks.',
+  )
+  assert.equal(
+    workOut(
+      'How much did I spend?',
+      '- car wash $15\n- ticket $1,050.50',
+      '2023-04-19',
+    ),
+    'Worked out: $15 + $1050.5 = $1065.5.',
+  )
+  for (const question of [
+    'Where is my hat?',
+    'What did I cook a couple of days ago?',
+    'How long did the move take?',
+  ])
+    assert.equal(workOut(question, dates, '2023-04-19'), '')
 })

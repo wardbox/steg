@@ -4,6 +4,7 @@ import {
   explainDates,
   findPhrases,
   howLongAgo,
+  timeBetween,
   toDay,
   written,
 } from './dates.js'
@@ -57,6 +58,58 @@ export function writePrompt(question, today, chosen) {
   }
 }
 
+/** The reply is notes, sometimes a line of sums, then the answer. */
+function splitReply(reply) {
+  const parts = reply.split(/^\W*Answer:[ \t]*/im)
+  const answer = parts.length > 1 ? parts.at(-1).trim() : ''
+  return {
+    notes: parts[0].replace(/^Worked out:.*$/m, ''),
+    answer: answer.startsWith('Worked out:') ? '' : answer,
+  }
+}
+
+const money = text => [...text.matchAll(/([$£€])\s?(\d[\d,]*(?:\.\d+)?)/g)]
+
+/** Sums and time gaps from the model's notes, done by code because small models get them wrong. */
+export function workOut(question, notes, today) {
+  const results = []
+  if (
+    /\bhow (?:long|many (?:days|weeks|months|years))\b/i.test(question) &&
+    /\b(?:between|pass|passed|before|after|ago|since|when|been|from|until|had)\b/i.test(
+      question,
+    )
+  ) {
+    const upToNow =
+      /\bago\b|\bsince\b|\bhave (?:I|we) been\b/i.test(question) &&
+      !/\bwhen\b/i.test(question)
+    results.push(...timeBetween(notes, upToNow && today))
+  }
+  if (
+    /\btotal\b|\baltogether\b|\bcombined\b|\bin all\b|\bhow much\b.*\b(?:spen[dt]|raise|earn|cost|pa(?:y|id))/i.test(
+      question,
+    )
+  ) {
+    const lines = notes
+      .split('\n')
+      .map(money)
+      .filter(found => found.length)
+    if (lines.length > 1 && lines.every(found => found.length === 1)) {
+      const amounts = lines.map(([[, sign, amount]]) => ({
+        sign,
+        amount: Number(amount.replaceAll(',', '')),
+      }))
+      const { sign } = amounts[0]
+      if (amounts.every(a => a.sign === sign)) {
+        const sum = amounts.reduce((total, a) => total + a.amount, 0)
+        results.push(
+          `${amounts.map(a => sign + a.amount).join(' + ')} = ${sign}${+sum.toFixed(2)}`,
+        )
+      }
+    }
+  }
+  return results.length ? `Worked out: ${results.join('; ')}.` : ''
+}
+
 const sentences = text =>
   text
     .split(/(?<=[.!?])\s+|\n+/)
@@ -81,7 +134,7 @@ function passages(text) {
  * every quote is copied from the entry by code, so it can't be made up.
  */
 export function findSources(question, reply, chosen) {
-  const [notes, answer = ''] = reply.split(/^\W*Answer:?\W*/im)
+  const { notes, answer } = splitReply(reply)
   if (MISSING.test(answer)) return []
   const lines = notes
     .replace(/^\W*Notes:?/i, '')
@@ -127,8 +180,6 @@ export function findSources(question, reply, chosen) {
     .slice(0, 12)
 }
 
-const split = reply => reply.split(/^\W*Answer:?\W*/im)[1]?.trim()
-
 export async function* ask({ question, today, search, models, signal }) {
   const [when] = findPhrases(question, today)
   const ranked = await search.find(
@@ -151,16 +202,17 @@ export async function* ask({ question, today, search, models, signal }) {
   for await (const text of models.read(writePrompt(question, today, chosen), {
     maxTokens: MAX_TOKENS,
     maxNotes: MAX_NOTES,
+    workOut: notes => workOut(question, notes, today),
     signal,
   })) {
     reply += text
-    const answer = split(reply)
+    const { answer } = splitReply(reply)
     if (answer) yield { answer }
   }
   if (signal?.aborted) return
   yield {
     answer:
-      split(reply) ||
+      splitReply(reply).answer ||
       reply.replace(/^\W*Notes:?\W*/i, '').trim() ||
       'Your journal doesn’t say.',
     sources: findSources(question, reply, chosen),

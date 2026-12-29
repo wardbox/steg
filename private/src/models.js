@@ -84,6 +84,10 @@ export async function loadModels(dir, readerPath = join(dir, READER)) {
 const LAYOUTS = {
   qwen35: (instructions, request) =>
     `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n`,
+  lfm3: (instructions, request) =>
+    `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request}<|im_end|>\n<|im_start|>assistant\n<think></think>`,
+  spark2_5: (instructions, request) =>
+    `<｜start▁of▁sentence｜><|System|>${instructions}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>${request}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>`,
   gemma4: (instructions, request) =>
     `<|turn>system\n${instructions}<turn|>\n<|turn>user\n${request}<turn|>\n<|turn>model\n`,
 }
@@ -102,7 +106,7 @@ export async function loadReader(modelPath) {
   /** Reads a page and writes the reply, a few letters at a time. */
   return async function* read(
     { instructions, request },
-    { maxNotes, maxTokens, signal },
+    { maxNotes, maxTokens, workOut, signal },
   ) {
     // Nothing written in an entry can pass for the layout itself.
     const safe = request.replaceAll('<|', '< |').replaceAll('|>', '| >')
@@ -133,28 +137,34 @@ export async function loadReader(modelPath) {
       return added
     }
     let input = tokens.slice(sequence.nextTokenIndex)
+    let answering = false
     while (input) {
       let nudge = null
       for await (const token of sequence.evaluate(input, { temperature: 0 })) {
         if (signal?.aborted) return
-        const answering = /^\W*Answer:/im.test(shown)
         const ended = model.isEogToken(token)
         if (!ended) {
           reply.push(token)
           yield next()
         }
-        if (!answering && (ended || reply.length >= maxNotes)) {
+        if (!answering) {
+          const begun = /^\W*Answer:/im.test(shown)
           // Notes that run on, or stop short, are cut off with a request for the answer.
-          nudge = model.tokenize('\n\nAnswer:')
-          if (!ended) nudge.unshift(token)
+          if (!begun && !ended && reply.length < maxNotes) continue
+          answering = true
+          const sums = workOut(shown)
+          if (begun && !sums) continue
+          nudge = model.tokenize(
+            `${begun ? ' ' : '\n\n'}${sums && `${sums}\n`}Answer:`,
+          )
+          reply.push(...nudge)
+          yield next()
+          input = ended ? nudge : [token, ...nudge]
           break
         }
         if (ended || reply.length >= maxTokens) return
       }
       if (!nudge) return
-      reply.push(...nudge.slice(-model.tokenize('\n\nAnswer:').length))
-      yield next()
-      input = nudge
     }
   }
 }

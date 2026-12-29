@@ -44,6 +44,14 @@ const count = word => {
 const LENGTH = { day: 1, week: 7, month: 30.44, year: 365.25 }
 const SLACK = { day: 0, week: 2, month: 10, year: 45 }
 
+const MONTHS =
+  'January February March April May June July August September October November December'.split(
+    ' ',
+  )
+const MONTH = MONTHS.map(m => `${m.slice(0, 3)}(?:${m.slice(3)})?`).join('|')
+const monthNumber = name =>
+  MONTHS.findIndex(m => m.startsWith(name.slice(0, 3)))
+
 const PHRASE = new RegExp(
   [
     '\\b(?<yesterday>yesterday)\\b',
@@ -110,13 +118,73 @@ const range = ({ from, to }) => {
   return `${written(toDay(from), false)} to ${written(toDay(to), false)}`
 }
 
+const SHORT_DATE = new RegExp(
+  `\\b(?<month>${MONTH})\\.? (?<day>\\d{1,2})(?:st|nd|rd|th)?\\b(?!,? \\d{4}|:|\\d)|\\b(?<day2>\\d{1,2})(?:st|nd|rd|th)? (?:of )?(?<month2>${MONTH})\\b(?!,? \\d{4})|(?<![\\d/$.])(?<a>\\d{1,2})/(?<b>\\d{1,2})(?![\\d/])`,
+  'g',
+)
+
+/** Dates written without a year, such as "March 20th" or "3/27", in whichever year is nearest. */
+function findShortDates(text, today) {
+  const now = dayNumber(today)
+  const year = Number(today.slice(0, 4))
+  return [...text.matchAll(SHORT_DATE)].flatMap(match => {
+    const g = match.groups
+    let month = monthNumber(g.month ?? g.month2 ?? '?')
+    let day = Number(g.day ?? g.day2)
+    if (g.a) {
+      // 3/27 and 27/3 can only mean one day each. 2/10 could be two, so it is left alone.
+      const [a, b] = [Number(g.a), Number(g.b)]
+      if (a > 12 === b > 12) return []
+      month = Math.min(a, b) - 1
+      day = Math.max(a, b)
+    }
+    const choices = [year - 1, year, year + 1]
+      .map(y => new Date(Date.UTC(y, month, day)))
+      .filter(date => month >= 0 && date.getUTCMonth() === month)
+      .map(date => date / DAY_MS)
+      .sort((x, y) => Math.abs(x - now) - Math.abs(y - now))
+    if (!choices.length) return []
+    return [
+      { end: match.index + match[0].length, from: choices[0], to: choices[0] },
+    ]
+  })
+}
+
 /** "I ran last Saturday" becomes "I ran last Saturday [Saturday 7 June 2025]". */
 export function explainDates(text, today) {
   let result = ''
   let position = 0
-  for (const phrase of findPhrases(text, today)) {
+  const found = [...findPhrases(text, today), ...findShortDates(text, today)]
+  for (const phrase of found.sort((a, b) => a.end - b.end)) {
     result += `${text.slice(position, phrase.end)} [${range(phrase)}]`
     position = phrase.end
   }
   return result + text.slice(position)
+}
+
+const FULL_DATE = new RegExp(`\\b(\\d{1,2}) (${MONTH}) (\\d{4})\\b`, 'g')
+
+/** The time between the dates in some notes, worked out exactly. */
+export function timeBetween(notes, today) {
+  const days = [...notes.matchAll(FULL_DATE)].map(
+    ([, day, month, year]) =>
+      Date.UTC(+year, monthNumber(month), +day) / DAY_MS,
+  )
+  const dates = [...new Set(days)].sort((a, b) => a - b)
+  if (today) dates.push(dayNumber(today))
+  if (dates.length < 2 || dates.length > 4) return []
+  return dates.flatMap((from, i) =>
+    dates
+      .slice(i + 1)
+      .filter(to => to > from)
+      .map(to => {
+        const n = to - from
+        const longer = [
+          n >= 7 && `${+(n / 7).toFixed(1)} weeks`,
+          n >= 28 && `${+(n / 30.44).toFixed(1)} months`,
+          n >= 330 && `${+(n / 365.25).toFixed(1)} years`,
+        ].filter(Boolean)
+        return `${written(toDay(from), false)} to ${written(toDay(to), false)} is ${[`${n} days`, ...longer].join(' or ')}`
+      }),
+  )
 }
