@@ -10,9 +10,9 @@ import {
 } from './dates.js'
 import { terms } from './search.js'
 
-const READ_CHARS = 5000
-const MAX_NOTES = 260
-const MAX_TOKENS = 400
+// Lists, counts and orders need every entry that might belong, so they get a longer page.
+const SHORT = { chars: 5000, notes: 260, tokens: 400 }
+const LONG = { chars: 10000, notes: 420, tokens: 620 }
 
 const INSTRUCTIONS = `You answer a person's question using only excerpts from their own journal. "Me" is the person asking. Each excerpt is headed by its date and how long ago it was. Dates in [square brackets] have been worked out for you and are correct.
 
@@ -20,16 +20,61 @@ First write "Notes:". Under it, one short line for each excerpt that helps answe
 Then write "Answer:" and the answer in one or two sentences.
 
 How to answer:
-- When something changed, the newest entry is the truth. Give that one answer; never say the entries conflict.
-- How many or how much: put each separate item on its own line, numbered. Leave out repeats, other people's things, and things only planned or considered. The answer is the last number, or the sum.
-- First, last, or in what order: write the date each thing happened, not the date it was mentioned, then put them in date order. An earlier date comes first.
-- Time between two events: write both dates, then subtract.
 - Work it out when the entries give you the parts, such as an age, a total or a difference.
-- Suggestions: build them on what this person already owns, likes, does or has tried, and name those things.
 - If the journal never mentions the person, place or thing asked about, say the journal doesn't mention it, and what it does mention that is close.`
 
+const RULES = {
+  changed:
+    'If something changed over time, the newest entry is the truth, even when it only says so in passing. Give that one answer. Only if the question asks how it was before, at first or previously, give the older one.',
+  said: 'The question is about something written down earlier. Find the entry about exactly that subject and repeat what it says. A newer entry about something similar does not replace it.',
+  list: "Go through every excerpt. Put each separate item on its own numbered line. Leave out repeats, other people's things, things of a different kind from the one asked about, and things only planned or considered. When every item is listed, the answer is the last number, or the sum. If an entry itself says how many there are so far, trust the newest such count over your own. If one of the parts asked about is missing, say which.",
+  order:
+    'Go through every excerpt. For each event the question asks about, write the date it happened, not the date it was mentioned. Leave out plans that had not happened yet. Then put them in date order, earliest first.',
+  gap: 'Find the date of each event the question names, and write both dates. "Today" in an entry means the date of that entry. If an entry simply says how long it took, use that.',
+  advice:
+    'The person wants advice. In the notes, list what they already own, use, like, do or have tried that fits this. Then give two or three suggestions built on those things, and name them. Never say the journal has no advice.',
+}
+
+/** Which kind of question this is: each kind needs its own rule, and some need more to read. */
+export function kindOf(question) {
+  const is = pattern => pattern.test(question)
+  if (
+    is(
+      /\b(?:previous|earlier|last) (?:conversation|chat|discussion)|\bwe (?:talked|discussed|spoke)|\byou (?:say|said|told|mentioned|suggested|recommended|gave|provided|listed)|\bremind me\b/i,
+    )
+  )
+    return 'said'
+  if (
+    is(
+      /\b(?:in what|what is the|what was the|in which) order\b|\border of\b|\bearliest to latest\b|\bfirst(?=[,?]|$)/i,
+    )
+  )
+    return 'order'
+  if (
+    is(
+      /\bhow long\b|\bhow many (?:days|weeks|months|years)\b.*\b(?:between|pass\w*|before|after|ago|since|when|until)\b/i,
+    )
+  )
+    return 'gap'
+  if (
+    is(
+      /\bhow (?:many|much)\b|\btotal\b|\baltogether\b|\bthe most\b|\baverage\b|\b(?:all|every one) of (?:the|my)\b|\blist\b/i,
+    )
+  )
+    return 'list'
+  if (
+    is(
+      /\b(?:suggest\w*|recommend\w*|advice|tips?|ideas?)\b|\bshould I\b|\bwhat (?:can|could) I\b|\bany (?:thoughts|help)\b|\bdo you think\b/i,
+    )
+  )
+    return 'advice'
+  return 'changed'
+}
+
+const isLong = kind => kind === 'list' || kind === 'order'
+
 /** Takes the best pieces until the page is full, then puts them back in date order. */
-export function choosePieces(pieces, ranked, limit = READ_CHARS) {
+export function choosePieces(pieces, ranked, limit = SHORT.chars) {
   const chosen = []
   let used = 0
   for (const i of ranked) {
@@ -41,7 +86,7 @@ export function choosePieces(pieces, ranked, limit = READ_CHARS) {
   return chosen.sort((a, b) => a - b).map(i => pieces[i])
 }
 
-export function writePrompt(question, today, chosen) {
+export function writePrompt(question, today, chosen, kind = kindOf(question)) {
   const days = dayNumber(today)
   let page = ''
   let entryId = null
@@ -53,7 +98,10 @@ export function writePrompt(question, today, chosen) {
     page += `${who}: ${explainDates(text, day)}\n`
   }
   return {
-    instructions: INSTRUCTIONS,
+    instructions: INSTRUCTIONS.replace(
+      'How to answer:\n',
+      () => `How to answer:\n- ${RULES[kind]}\n`,
+    ),
     request: `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${explainDates(question, today)}`,
   }
 }
@@ -195,16 +243,27 @@ export async function* ask({ question, today, search, models, signal }) {
     }
     return
   }
-  const chosen = choosePieces(search.pieces, ranked)
+  const kind = kindOf(question)
+  const size = isLong(kind) ? LONG : SHORT
+  // Advice should come from what the person wrote, not from advice they were given.
+  const own = ranked.filter(i => (search.pieces[i].who ?? 'Me') === 'Me')
+  const chosen = choosePieces(
+    search.pieces,
+    kind === 'advice' ? own : ranked,
+    size.chars,
+  )
   yield { reading: new Set(chosen.map(piece => piece.entryId)).size }
 
   let reply = ''
-  for await (const text of models.read(writePrompt(question, today, chosen), {
-    maxTokens: MAX_TOKENS,
-    maxNotes: MAX_NOTES,
-    workOut: notes => workOut(question, notes, today),
-    signal,
-  })) {
+  for await (const text of models.read(
+    writePrompt(question, today, chosen, kind),
+    {
+      maxTokens: size.tokens,
+      maxNotes: size.notes,
+      workOut: notes => workOut(question, notes, today),
+      signal,
+    },
+  )) {
     reply += text
     const { answer } = splitReply(reply)
     if (answer) yield { answer }

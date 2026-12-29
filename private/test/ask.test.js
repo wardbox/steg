@@ -4,6 +4,7 @@ import {
   ask,
   choosePieces,
   findSources,
+  kindOf,
   workOut,
   writePrompt,
 } from '../src/ask.js'
@@ -180,4 +181,17 @@ test('sums and time gaps are done by code', () => {
     'How long did the move take?',
   ])
     assert.equal(workOut(question, dates, '2023-04-19'), '')
+})
+
+test('each kind of question gets its own rule', () => {
+  const kinds = {
+    'Where do I keep my old sneakers?': 'changed',
+    'How many eggs did you say we need?': 'said',
+    'How many dinner parties have I been to?': 'list',
+    'What is the order of the museums I visited?': 'order',
+    'How many weeks passed before I started?': 'gap',
+    'Any tips for getting around Tokyo?': 'advice',
+  }
+  for (const [question, kind] of Object.entries(kinds))
+    assert.equal(kindOf(question), kind, question)
 })
