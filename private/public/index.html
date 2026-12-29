@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>steg, private journal</title>
+    <link rel="icon" href="/favicon.ico" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <header>
+      <div class="column">
+        <h1>journal</h1>
+        <img src="/stegosaurus.webp" alt="" width="800" height="483" />
+      </div>
+    </header>
+    <main class="column">
+      <section id="ask-section" aria-labelledby="ask-title">
+        <h2 id="ask-title">ask your journal</h2>
+        <form id="ask">
+          <label class="hidden" for="question">Question</label>
+          <input
+            id="question"
+            autocomplete="off"
+            maxlength="400"
+            placeholder="When did I last see Ana?"
+          />
+          <button class="primary">ask</button>
+        </form>
+        <p id="status" class="quiet" role="status"></p>
+        <div id="answer" aria-live="polite" hidden></div>
+      </section>
+
+      <section aria-labelledby="write-title">
+        <h2 id="write-title">new entry</h2>
+        <form id="write">
+          <label class="hidden" for="text">New entry</label>
+          <textarea
+            id="text"
+            placeholder="What happened today?"
+            maxlength="100000"
+          ></textarea>
+          <div class="row">
+            <button class="primary">save</button>
+            <label class="day"
+              >for <input type="date" id="day" aria-label="Entry date"
+            /></label>
+            <label class="button quiet" for="files">add old notes</label>
+            <input
+              id="files"
+              class="hidden"
+              type="file"
+              multiple
+              accept=".md,.txt,.json,.markdown"
+            />
+          </div>
+          <p class="quiet small">
+            Everything stays on this computer. Old notes can be text or Markdown
+            files, or a Day One export (.json).
+          </p>
+        </form>
+      </section>
+
+      <section id="entries-section" aria-labelledby="entries-title" hidden>
+        <h2 id="entries-title">entries</h2>
+        <ul id="entries"></ul>
+        <button id="more" class="quiet" hidden>show older</button>
+      </section>
+    </main>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

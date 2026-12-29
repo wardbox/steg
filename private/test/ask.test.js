@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ask, choosePieces, findSources, writePrompt } from '../src/ask.js'
+import {
+  buildSearch,
+  fuse,
+  pieceText,
+  terms,
+  wordSearch,
+} from '../src/search.js'
+
+const piece = (entryId, day, text) => ({
+  entryId,
+  day,
+  text,
+  vector: new Float32Array([1, 0]),
+})
+const journal = [
+  piece(
+    1,
+    '2025-04-12',
+    'Paid the plumber $180 for the kitchen leak. Slept badly.',
+  ),
+  piece(
+    2,
+    '2025-05-02',
+    'Dad’s birthday. We drove to the lake. I gave him the wool hat.',
+  ),
+  piece(
+    3,
+    '2025-08-14',
+    'Plumber came back, replaced the pipe under the sink. $420. Expensive month.',
+  ),
+]
+
+test('different forms of a word match', () => {
+  assert.deepEqual(terms('Swimming, swam, swims'), ['swim', 'swim', 'swim'])
+  assert.deepEqual(terms('Zoë’s café'), terms('zoë’s café'))
+  assert.ok(wordSearch(['I paid Ana', 'rain'])('Who did I pay?')[0] > 0)
+})
+
+test('long entries are split without losing words', () => {
+  const text = Array.from(
+    { length: 400 },
+    (_, i) => `Sentence number ${i} is here.`,
+  ).join(' ')
+  const pieces = pieceText(text)
+  assert.ok(pieces.length > 5 && pieces.every(p => p.length <= 1100))
+  assert.equal(pieces.join(' '), text)
+  assert.equal(pieceText('x'.repeat(3000)).join('').length, 3000)
+})
+
+test('being high in several rankings beats being top of one', () => {
+  assert.equal(
+    fuse([
+      [1, 2],
+      [3, 2],
+    ])[0],
+    2,
+  )
+})
+
+test('the page is filled best first and read in date order', () => {
+  assert.deepEqual(
+    choosePieces(journal, [2, 0, 1], 220).map(p => p.entryId),
+    [1, 3],
+  )
+})
+
+test('the page says how long ago each entry was', () => {
+  const { request } = writePrompt('How much?', '2025-08-15', journal)
+  assert.match(request, /12 April 2025 \(125 days ago, about 4 months\)/)
+  assert.match(request, /14 August 2025 \(yesterday\)/)
+})
+
+test('quotes are the person’s own words, with the amount beside them', () => {
+  const reply =
+    'Notes:\n- 12 April 2025: paid plumber $180 for kitchen leak\n- 14 August 2025: plumber replaced pipe, $420\nAnswer: You paid the plumber $600.'
+  assert.deepEqual(
+    findSources('How much did I pay the plumber?', reply, journal),
+    [
+      {
+        id: 1,
+        day: '2025-04-12',
+        quote: 'Paid the plumber $180 for the kitchen leak.',
+      },
+      {
+        id: 3,
+        day: '2025-08-14',
+        quote: 'Plumber came back, replaced the pipe under the sink. $420.',
+      },
+    ],
+  )
+})
+
+test('entries that have nothing to do with the question are left out', () => {
+  const reply =
+    'Notes:\n- 12 April 2025: paid the plumber $180\n- 2 May 2025: gave him the wool hat\nAnswer: You gave Dad a wool hat.'
+  assert.deepEqual(
+    findSources('What did I give Dad for his birthday?', reply, journal).map(
+      s => s.id,
+    ),
+    [2],
+  )
+})
+
+test('an answer that isn’t in the journal has no quotes', () => {
+  for (const answer of [
+    'The journal does not mention Ben.',
+    'Your journal doesn’t say anything about Ben; no entries include that name.',
+    'There is no record of Ben.',
+  ])
+    assert.deepEqual(
+      findSources(
+        'When did Ben visit?',
+        `Notes:\n- 2 May 2025: drove to the lake with Dad\nAnswer: ${answer}`,
+        journal,
+      ),
+      [],
+    )
+})
+
+test('an answer arrives in parts and ends with its quotes', async () => {
+  const models = {
+    embed: async texts => texts.map(() => new Float32Array([1, 0])),
+    rank: async (_, texts) => texts.map(text => (/hat/.test(text) ? 1 : 0)),
+    async *read() {
+      yield* [
+        'Notes:\n- 2 May 2025: gave him the wool hat\n',
+        'Answer: A wool',
+        ' hat.',
+      ]
+    },
+  }
+  const messages = []
+  for await (const message of ask({
+    question: 'What did I give Dad?',
+    today: '2026-01-01',
+    search: buildSearch(journal),
+    models,
+  }))
+    messages.push(message)
+  assert.deepEqual(messages, [
+    { reading: 3 },
+    { answer: 'A wool' },
+    { answer: 'A wool hat.' },
+    {
+      answer: 'A wool hat.',
+      sources: [
+        { id: 2, day: '2025-05-02', quote: 'I gave him the wool hat.' },
+      ],
+      done: true,
+    },
+  ])
+})
