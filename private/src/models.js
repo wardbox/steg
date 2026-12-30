@@ -92,6 +92,16 @@ const LAYOUTS = {
     `<|turn>system\n${instructions}<turn|>\n<|turn>user\n${request}<turn|>\n<|turn>model\n`,
 }
 
+/** Small models sometimes write one note over and over. */
+export function isLooping(notes) {
+  if (!notes.endsWith('\n')) return false
+  const lines = notes
+    .trimEnd()
+    .split('\n')
+    .map(line => line.replace(/^\W*(?:\d+[.)]\s+)?/, ''))
+  return lines.length > 3 && lines.filter(l => l === lines.at(-1)).length > 2
+}
+
 export async function loadReader(modelPath) {
   const llama = await getLlama({ build: 'never', logLevel: 'error' })
   const model = await llama.loadModel({ modelPath })
@@ -152,7 +162,8 @@ export async function loadReader(modelPath) {
         if (!answering) {
           const begun = /^\W*Answer:/im.test(shown)
           // Notes that run on, or stop short, are cut off with a request for the answer.
-          if (!begun && !ended && reply.length < maxNotes) continue
+          if (!begun && !ended && !isLooping(shown) && reply.length < maxNotes)
+            continue
           answering = true
           const sums = workOut(shown)
           if (begun && !sums) continue

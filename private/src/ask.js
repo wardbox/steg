@@ -163,9 +163,52 @@ function splitReply(reply) {
 }
 
 const PLANNED =
-  /\b(?:not (?:yet )?(?:taken|happened|attended|done)|not a trip|plan(?:s|ned|ning)? (?:to|a|on|for)|thinking (?:of|about)|considering|hop(?:es?|ing) to|no \w+ mentioned)\b/i
+  /\b(?:not (?:yet )?(?:taken|happened|attended|done)|not a trip|plan(?:s|ned|ning)? (?:to|a|on|for)|thinking (?:of|about)|considering|hop(?:es?|ing) to|no [\w ]{1,40} (?:mentioned|recorded|noted))\b/i
 
 const money = text => [...text.matchAll(/([$£€])\s?(\d[\d,]*(?:\.\d+)?)/g)]
+
+/**
+ * Groups of note lines that say the same thing, by position. People mention one
+ * event several times, and small models count it each time.
+ */
+export function findRepeats(notes) {
+  const lines = notes
+    .split('\n')
+    .map(line => line.replace(/^[\s\-*•]*(?:\d+[.)]\s+)?/, ''))
+    .filter(line => /\p{L}/u.test(line) && !/^\W*Notes:?\W*$/i.test(line))
+    .map(line => {
+      const fact = datedLines(line)[0]?.fact ?? line
+      return {
+        words: new Set(terms(fact.replace(/\[[^\]]*\]/g, ' '))),
+        // "Page 200" and "page 220", or starting a book and finishing it, are two things.
+        telling: [
+          ...(fact.replace(/\[[^\]]*\]/g, ' ').match(/\d[\d,.:]*\d|\d/g) ?? []),
+          /\bstart|\bbeg[au]n/i.test(fact),
+          /\bfinish|\bend(?:ed|ing)\b/i.test(fact),
+        ].join(),
+      }
+    })
+  const groups = []
+  lines.forEach((line, i) => {
+    const same = groups.find(group => {
+      const first = lines[group[0]]
+      const shared = [...line.words].filter(w => first.words.has(w)).length
+      return (
+        shared > 2 &&
+        line.telling === first.telling &&
+        shared >= 0.6 * new Set([...line.words, ...first.words]).size
+      )
+    })
+    if (same) same.push(i)
+    else groups.push([i])
+  })
+  return groups.filter(group => group.length > 1)
+}
+
+const andList = items =>
+  items.length > 1
+    ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`
+    : `${items[0]}`
 
 const short = text => (text.length > 110 ? `${text.slice(0, 110)}…` : text)
 
@@ -178,7 +221,7 @@ export function workOut(
   missing = [],
 ) {
   const results = missing.map(
-    name => `the entries never use the name “${name}”`,
+    name => `the person never writes the name “${name}”`,
   )
   const lines = datedLines(notes)
   const day = n => written(toDay(n), false)
@@ -199,7 +242,12 @@ export function workOut(
       !/\bwhen\b/i.test(question)
     if (upToNow && events.length <= 3)
       results.push(...events.filter(n => n < now).map(n => gap(n, now)))
-    else if (events.length === 2) results.push(gap(...events))
+    else if (events.length === 2 || events.length === 3)
+      results.push(
+        ...events.flatMap((from, i) =>
+          events.slice(i + 1).map(to => gap(from, to)),
+        ),
+      )
   }
   if ((kind === 'order' || kind === 'first') && lines.length > 1) {
     const inOrder = lines
@@ -223,6 +271,27 @@ export function workOut(
         `the newest of these notes is ${day(newest.entry)}, ${short(newest.fact)}`,
       )
   }
+  if (kind === 'list')
+    for (const group of findRepeats(notes))
+      results.push(
+        `notes ${andList(group.map(i => i + 1))} say the same thing, so count it once`,
+      )
+  if (
+    /\bmost (?:money|expensive)\b|\b(?:cost|spen[dt]|pa(?:y|id)) the most\b/i.test(
+      question,
+    )
+  ) {
+    const top = lines
+      .map(({ fact }) => ({ fact, sums: money(fact) }))
+      .filter(({ sums }) => sums.length === 1)
+      .map(({ fact, sums }) => ({
+        fact,
+        amount: Number(sums[0][2].replaceAll(',', '')),
+      }))
+      .sort((a, b) => b.amount - a.amount)
+    if (top.length > 1 && top[0].amount > top[1].amount)
+      results.push(`the largest amount is in ${short(top[0].fact)}`)
+  }
   if (
     /\btotal\b|\baltogether\b|\bcombined\b|\bin all\b|\bhow much\b.*\b(?:spen[dt]|raise|earn|cost|pa(?:y|id))/i.test(
       question,
@@ -231,8 +300,11 @@ export function workOut(
       question,
     )
   ) {
+    const again = findRepeats(notes).flatMap(group => group.slice(1))
     const found = notes
       .split('\n')
+      .filter(line => /\p{L}/u.test(line) && !/^\W*Notes:?\W*$/i.test(line))
+      .filter((_, i) => !again.includes(i))
       .map(money)
       .filter(sums => sums.length)
     if (found.length > 1 && found.every(sums => sums.length === 1)) {
@@ -348,7 +420,7 @@ export async function* ask({ question, today, search, models, signal }) {
   const missing = missingNames(
     question,
     search.pieces
-      .filter(({ who }) => !isOwn(kind) || (who ?? 'Me') === 'Me')
+      .filter(({ who }) => kind === 'said' || (who ?? 'Me') === 'Me')
       .map(({ text }) => text),
   )
   yield { reading: new Set(chosen.map(piece => piece.entryId)).size }

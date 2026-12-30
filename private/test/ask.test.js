@@ -5,6 +5,7 @@ import {
   choosePieces,
   findSources,
   kindOf,
+  findRepeats,
   missingNames,
   workOut,
   writePrompt,
@@ -237,7 +238,7 @@ test('names the entries never use are pointed out', () => {
   assert.deepEqual(missing('When did I meet John Smith?'), [])
   assert.match(
     workOut('Is it Korea?', 'Notes:', '2025-01-01', 'changed', ['Korea']),
-    /never use the name “Korea”/,
+    /never writes the name “Korea”/,
   )
 })
 
@@ -253,5 +254,54 @@ test('plans are left out of what happened, and a difference is not a sum', () =>
       '2025-06-01',
     ),
     '',
+  )
+})
+
+test('notes that say the same thing are counted once', () => {
+  const notes = `Notes:
+1. 26 May 2023: we covered a total of 1,200 miles on the road trip.
+2. 27 May 2023: I finished the road trip journal.
+3. 28 May 2023: We covered a total of 1,200 miles on that road trip.
+4. 29 May 2023: we covered a total of 1,300 miles on the road trip.`
+  assert.deepEqual(findRepeats(notes), [[0, 2]])
+  assert.match(
+    workOut('How many road trips did I take?', notes, '2023-06-01'),
+    /notes 1 and 3 say the same thing, so count it once/,
+  )
+  assert.deepEqual(
+    findRepeats(
+      '- 1 May 2023: Started reading The Nightingale\n- 9 May 2023: Finished reading The Nightingale',
+    ),
+    [],
+  )
+  assert.match(
+    workOut(
+      'How much did I spend in total?',
+      '- 1 May 2023: bike lights for $40 at the shop\n- 2 May 2023: new helmet for $120\n- 3 May 2023: got bike lights at the shop for $40',
+      '2023-06-01',
+    ),
+    /\$40 \+ \$120 = \$160/,
+  )
+})
+
+test('the largest amount is picked out', () => {
+  assert.match(
+    workOut(
+      'Which store did I spend the most money at?',
+      '- 1 May 2023: Walmart, $120\n- 2 May 2023: Thrive Market, $150',
+      '2023-06-01',
+    ),
+    /the largest amount is in Thrive Market, \$150/,
+  )
+})
+
+test('three dates give every time span between them', () => {
+  assert.match(
+    workOut(
+      'How long after my first class did I sell a vase?',
+      '- 1 May 2023: first class\n- 8 May 2023: glazed it\n- 15 May 2023: sold a vase',
+      '2023-06-01',
+    ),
+    /1 May 2023 to 15 May 2023 is 14 days/,
   )
 })
