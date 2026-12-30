@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import {
   ask,
   choosePieces,
+  focus,
   findSources,
   kindOf,
   findRepeats,
@@ -216,6 +217,32 @@ test('notes are put in date order, by the day things happened', () => {
     ),
     /is 25 days/,
   )
+})
+
+test('only the sentences that matter are read, with the one before when they need it', async () => {
+  const pieces = [
+    {
+      entryId: 1,
+      day: '2025-01-01',
+      text: 'Rain all day. I bought a gown. It was $800. Soup for tea.',
+    },
+    {
+      entryId: 2,
+      day: '2025-01-02',
+      text: 'A long walk. Later, by the way, I bought boots.',
+    },
+  ]
+  const rank = async (_, texts) =>
+    texts.map(text => (/\$800/.test(text) ? 3 : /boots/.test(text) ? 2 : 0))
+  const chosen = await focus('What did I buy?', pieces, [1, 0], rank, 125)
+  assert.deepEqual(
+    chosen.map(({ entryId, shown }) => [entryId, shown]),
+    [
+      [1, 'I bought a gown. It was $800.'],
+      [2, 'Later, by the way, I bought boots.'],
+    ],
+  )
+  assert.equal(chosen[0].text, pieces[0].text)
 })
 
 test('a date a note names is the day it happened', () => {

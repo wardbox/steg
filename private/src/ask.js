@@ -13,8 +13,8 @@ import { terms } from './search.js'
 import { finishSum } from './sums.js'
 
 // Lists, counts and orders need every entry that might belong, so they get a longer page.
-const SHORT = { chars: 5000, notes: 260, tokens: 400 }
-const LONG = { chars: 10000, notes: 420, tokens: 620 }
+const SHORT = { chars: 5000, focused: 2500, notes: 260, tokens: 400 }
+const LONG = { chars: 10000, focused: 4000, notes: 420, tokens: 620 }
 
 const INSTRUCTIONS = `You answer a person's question using only excerpts from their own journal. "Me" is the person asking. Each excerpt is headed by its date and how long ago it was. Dates in [square brackets] have been worked out for you and are correct.
 
@@ -129,16 +129,64 @@ export function choosePieces(pieces, ranked, limit = SHORT.chars) {
   return chosen.sort((a, b) => a - b).map(i => pieces[i])
 }
 
+// "It was $800" means nothing without the sentence before it.
+const LEANS_BACK =
+  /^(?:(?:and|but|so|oh),? )*(?:it|they|this|that|these|those|he|she|there|his|her|their|its)\b/i
+
+/**
+ * Keeps only the sentences that bear on the question, from many more entries than would
+ * fit whole. What matters is often said in passing, and small models read past it there.
+ */
+export async function focus(question, pieces, ranked, rank, limit) {
+  const lines = ranked.flatMap(i =>
+    sentences(pieces[i].text).map((text, at) => ({ i, at, text })),
+  )
+  const scores = await rank(
+    question,
+    lines.map(({ text }) => text),
+  )
+  const kept = new Map()
+  let used = 0
+  const keep = n => {
+    const { i, at, text } = lines[n]
+    if (!kept.has(i)) {
+      kept.set(i, new Map())
+      used += 30
+    }
+    if (kept.get(i).has(at)) return
+    kept.get(i).set(at, text)
+    used += text.length
+  }
+  for (const n of lines
+    .map((_, n) => n)
+    .sort((a, b) => scores[b] - scores[a])) {
+    if (used + lines[n].text.length > limit) break
+    keep(n)
+    if (lines[n].at > 0 && LEANS_BACK.test(lines[n].text)) keep(n - 1)
+  }
+  return [...kept]
+    .sort(([a], [b]) => a - b)
+    .map(([i, found]) => {
+      let shown = ''
+      let last = -1
+      for (const [at, text] of [...found].sort(([a], [b]) => a - b)) {
+        shown += `${shown && (at === last + 1 ? ' ' : ' … ')}${text}`
+        last = at
+      }
+      return { ...pieces[i], shown }
+    })
+}
+
 export function writePrompt(question, today, chosen, kind = kindOf(question)) {
   const days = dayNumber(today)
   let page = ''
   let entryId = null
-  for (const { entryId: id, day, who = 'Me', text } of chosen) {
+  for (const { entryId: id, day, who = 'Me', text, shown = text } of chosen) {
     if (id !== entryId) {
       entryId = id
       page += `${page && '\n'}## ${written(day)} (${howLongAgo(days - dayNumber(day))})\n`
     }
-    page += `${who}: ${explainDates(text, day)}\n`
+    page += `${who}: ${explainDates(shown, day)}\n`
   }
   return {
     instructions:
@@ -412,11 +460,12 @@ export async function* ask({ question, today, search, models, signal }) {
   const kind = kindOf(question)
   const size = isLong(kind) ? LONG : SHORT
   const own = ranked.filter(i => (search.pieces[i].who ?? 'Me') === 'Me')
-  const chosen = choosePieces(
-    search.pieces,
-    isOwn(kind) && own.length ? own : ranked,
-    size.chars,
-  )
+  const useful = isOwn(kind) && own.length ? own : ranked
+  // Advice draws on everything, and what was said before is wanted word for word.
+  const chosen =
+    kind === 'advice' || kind === 'said'
+      ? choosePieces(search.pieces, useful, size.chars)
+      : await focus(question, search.pieces, useful, models.rank, size.focused)
   const missing = missingNames(
     question,
     search.pieces
