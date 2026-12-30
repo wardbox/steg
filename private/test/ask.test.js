@@ -176,7 +176,6 @@ test('sums and time gaps are done by code', () => {
     'Worked out: $15 + $1050.5 = $1065.5.',
   )
   for (const question of [
-    'Where is my hat?',
     'What did I cook a couple of days ago?',
     'How long did the move take?',
   ])
@@ -194,4 +193,25 @@ test('each kind of question gets its own rule', () => {
   }
   for (const [question, kind] of Object.entries(kinds))
     assert.equal(kindOf(question), kind, question)
+})
+
+test('notes are put in date order, by the day things happened', () => {
+  const notes = [
+    'Notes:',
+    '- Saturday 1 April 2023 (39 days ago): used the coupon',
+    '- Saturday 15 April 2023: signed up',
+    '- Thursday 20 April 2023: got the gift card last week [Monday 10 April 2023]',
+  ].join('\n')
+  assert.equal(
+    workOut('What is the order of these events?', notes, '2023-05-10'),
+    'Worked out: earliest to latest: (1) 1 April 2023, used the coupon; (2) 10 April 2023, got the gift card last week [Monday 10 April 2023]; (3) 15 April 2023, signed up.',
+  )
+  assert.match(
+    workOut(
+      'How many days ago did I sign up?',
+      notes.split('\n')[2],
+      '2023-05-10',
+    ),
+    /is 25 days/,
+  )
 })

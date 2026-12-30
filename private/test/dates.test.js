@@ -37,3 +37,11 @@ test('dates without a year get the nearest one', () => {
     'May 5, 2020 at May 5:30',
   )
 })
+
+test('3/8 is a date only after a word like "on", and only when one reading is recent', () => {
+  assert.equal(
+    explainDates('bought on the 3/8, used 3/8 cup', '2023-03-29'),
+    'bought on the 3/8 [Wednesday 8 March 2023], used 3/8 cup',
+  )
+  assert.equal(explainDates('bought on 5/6', '2023-05-20'), 'bought on 5/6')
+})

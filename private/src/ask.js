@@ -1,10 +1,11 @@
 // Answers one question: find the pieces, read them, answer, and show the words behind the answer.
 import {
+  datedLines,
   dayNumber,
   explainDates,
   findPhrases,
+  gap,
   howLongAgo,
-  timeBetween,
   toDay,
   written,
 } from './dates.js'
@@ -21,7 +22,14 @@ Then write "Answer:" and the answer in one or two sentences.
 
 How to answer:
 - Work it out when the entries give you the parts, such as an age, a total or a difference.
+- A line that starts "Worked out:" was calculated for you and is correct. Use it.
 - If the journal never mentions the person, place or thing asked about, say the journal doesn't mention it, and what it does mention that is close.`
+
+// Advice has its own instructions: told to stick to the journal, small models refuse to give any.
+const ADVICE = `You give a person advice, using what their own journal says about them. "Me" is the person asking. Each excerpt is headed by its date.
+
+First write "Notes:". Under it, up to six short lines: what this person already owns, uses, likes, has done or has tried that matters for this question. Leave out everything else.
+Then write "Answer:" and two or three suggestions of your own, in two to four sentences. Build each one on something from the notes and name it, for example "Since you already have a slow cooker and liked the beef stew, try...". Don't describe the journal or say what it lacks. Just give the advice.`
 
 const RULES = {
   changed:
@@ -31,9 +39,10 @@ const RULES = {
   order:
     'Go through every excerpt. For each event the question asks about, write the date it happened, not the date it was mentioned. Leave out plans that had not happened yet. Then put them in date order, earliest first.',
   gap: 'Find the date of each event the question names, and write both dates. "Today" in an entry means the date of that entry. If an entry simply says how long it took, use that.',
-  advice:
-    'The person wants advice. In the notes, list what they already own, use, like, do or have tried that fits this. Then give two or three suggestions built on those things, and name them. Never say the journal has no advice.',
 }
+
+// Which of two came first needs only those two; a whole list in order needs every entry.
+RULES.first = RULES.order
 
 /** Which kind of question this is: each kind needs its own rule, and some need more to read. */
 export function kindOf(question) {
@@ -46,10 +55,11 @@ export function kindOf(question) {
     return 'said'
   if (
     is(
-      /\b(?:in what|what is the|what was the|in which) order\b|\border of\b|\bearliest to latest\b|\bfirst(?=[,?]|$)/i,
+      /\b(?:in what|what is the|what was the|in which) order\b|\border of\b|\bearliest to latest\b/i,
     )
   )
     return 'order'
+  if (is(/\bfirst(?=[,?]|$)/i)) return 'first'
   if (
     is(
       /\bhow long\b|\bhow many (?:days|weeks|months|years)\b.*\b(?:between|pass\w*|before|after|ago|since|when|until)\b/i,
@@ -98,10 +108,13 @@ export function writePrompt(question, today, chosen, kind = kindOf(question)) {
     page += `${who}: ${explainDates(text, day)}\n`
   }
   return {
-    instructions: INSTRUCTIONS.replace(
-      'How to answer:\n',
-      () => `How to answer:\n- ${RULES[kind]}\n`,
-    ),
+    instructions:
+      kind === 'advice'
+        ? ADVICE
+        : INSTRUCTIONS.replace(
+            'How to answer:\n',
+            () => `How to answer:\n- ${RULES[kind]}\n`,
+          ),
     request: `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${explainDates(question, today)}`,
   }
 }
@@ -118,31 +131,61 @@ function splitReply(reply) {
 
 const money = text => [...text.matchAll(/([$£€])\s?(\d[\d,]*(?:\.\d+)?)/g)]
 
-/** Sums and time gaps from the model's notes, done by code because small models get them wrong. */
-export function workOut(question, notes, today) {
+const short = text => (text.length > 110 ? `${text.slice(0, 110)}…` : text)
+
+/** Sums, time gaps and date order from the model's notes, done by code because small models get them wrong. */
+export function workOut(question, notes, today, kind = kindOf(question)) {
   const results = []
+  const lines = datedLines(notes)
+  const day = n => written(toDay(n), false)
   if (
-    /\bhow (?:long|many (?:days|weeks|months|years))\b/i.test(question) &&
+    kind === 'gap' &&
     /\b(?:between|pass|passed|before|after|ago|since|when|been|from|until|had)\b/i.test(
       question,
     )
   ) {
+    const events = [...new Set(lines.map(({ event }) => event))].sort(
+      (a, b) => a - b,
+    )
+    const now = dayNumber(today)
     const upToNow =
       /\bago\b|\bsince\b|\bhave (?:I|we) been\b/i.test(question) &&
       !/\bwhen\b/i.test(question)
-    results.push(...timeBetween(notes, upToNow && today))
+    if (upToNow && events.length <= 3)
+      results.push(...events.filter(n => n < now).map(n => gap(n, now)))
+    else if (events.length === 2) results.push(gap(...events))
+  }
+  if ((kind === 'order' || kind === 'first') && lines.length > 1) {
+    const inOrder = lines.toSorted((a, b) => a.event - b.event)
+    if (inOrder[0].event < inOrder.at(-1).event)
+      results.push(
+        `earliest to latest: ${inOrder.map(({ event, fact }, i) => `(${i + 1}) ${day(event)}, ${short(fact)}`).join('; ')}`,
+      )
+  }
+  if (
+    kind === 'changed' &&
+    lines.length > 1 &&
+    !/\b(?:previous|former|initial|original|first|before|used to|ago|last)/i.test(
+      question,
+    )
+  ) {
+    const newest = lines.reduce((a, b) => (b.entry >= a.entry ? b : a))
+    if (lines.some(({ entry }) => entry < newest.entry))
+      results.push(
+        `the newest of these notes is ${day(newest.entry)}, ${short(newest.fact)}`,
+      )
   }
   if (
     /\btotal\b|\baltogether\b|\bcombined\b|\bin all\b|\bhow much\b.*\b(?:spen[dt]|raise|earn|cost|pa(?:y|id))/i.test(
       question,
     )
   ) {
-    const lines = notes
+    const found = notes
       .split('\n')
       .map(money)
-      .filter(found => found.length)
-    if (lines.length > 1 && lines.every(found => found.length === 1)) {
-      const amounts = lines.map(([[, sign, amount]]) => ({
+      .filter(sums => sums.length)
+    if (found.length > 1 && found.every(sums => sums.length === 1)) {
+      const amounts = found.map(([[, sign, amount]]) => ({
         sign,
         amount: Number(amount.replaceAll(',', '')),
       }))
@@ -260,7 +303,7 @@ export async function* ask({ question, today, search, models, signal }) {
     {
       maxTokens: size.tokens,
       maxNotes: size.notes,
-      workOut: notes => workOut(question, notes, today),
+      workOut: notes => workOut(question, notes, today, kind),
       signal,
     },
   )) {

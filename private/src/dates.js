@@ -129,20 +129,43 @@ function findShortDates(text, today) {
   const year = Number(today.slice(0, 4))
   return [...text.matchAll(SHORT_DATE)].flatMap(match => {
     const g = match.groups
-    let month = monthNumber(g.month ?? g.month2 ?? '?')
-    let day = Number(g.day ?? g.day2)
+    let readings = [
+      [monthNumber(g.month ?? g.month2 ?? '?'), Number(g.day ?? g.day2)],
+    ]
     if (g.a) {
-      // 3/27 and 27/3 can only mean one day each. 2/10 could be two, so it is left alone.
       const [a, b] = [Number(g.a), Number(g.b)]
-      if (a > 12 === b > 12) return []
-      month = Math.min(a, b) - 1
-      day = Math.max(a, b)
+      readings = [
+        [a - 1, b],
+        [b - 1, a],
+      ].filter(([month]) => month < 12)
+      // "3/8" could be two days, or not a day at all. It has to follow a word like "on".
+      if (
+        readings.length > 1 &&
+        !/\b(?:on|since|by|from|until|till|before|after)(?: the)? $/i.test(
+          text.slice(0, match.index),
+        )
+      )
+        return []
     }
-    const choices = [year - 1, year, year + 1]
-      .map(y => new Date(Date.UTC(y, month, day)))
-      .filter(date => month >= 0 && date.getUTCMonth() === month)
-      .map(date => date / DAY_MS)
-      .sort((x, y) => Math.abs(x - now) - Math.abs(y - now))
+    const distance = day => Math.abs(day - now)
+    const choices = readings
+      .map(
+        ([month, day]) =>
+          [year - 1, year, year + 1]
+            .map(y => new Date(Date.UTC(y, month, day)))
+            .filter(date => month >= 0 && date.getUTCMonth() === month)
+            .map(date => date / DAY_MS)
+            .sort((x, y) => distance(x) - distance(y))[0],
+      )
+      .filter(day => day !== undefined)
+      .sort((x, y) => distance(x) - distance(y))
+    // Of two possible days, one has to be recent and the other far off.
+    if (
+      choices.length > 1 &&
+      choices[0] !== choices[1] &&
+      (distance(choices[0]) > 45 || distance(choices[1]) < 90)
+    )
+      return []
     if (!choices.length) return []
     return [
       { end: match.index + match[0].length, from: choices[0], to: choices[0] },
@@ -164,27 +187,39 @@ export function explainDates(text, today) {
 
 const FULL_DATE = new RegExp(`\\b(\\d{1,2}) (${MONTH}) (\\d{4})\\b`, 'g')
 
-/** The time between the dates in some notes, worked out exactly. */
-export function timeBetween(notes, today) {
-  const days = [...notes.matchAll(FULL_DATE)].map(
-    ([, day, month, year]) =>
-      Date.UTC(+year, monthNumber(month), +day) / DAY_MS,
-  )
-  const dates = [...new Set(days)].sort((a, b) => a - b)
-  if (today) dates.push(dayNumber(today))
-  if (dates.length < 2 || dates.length > 4) return []
-  return dates.flatMap((from, i) =>
-    dates
-      .slice(i + 1)
-      .filter(to => to > from)
-      .map(to => {
-        const n = to - from
-        const longer = [
-          n >= 7 && `${+(n / 7).toFixed(1)} weeks`,
-          n >= 28 && `${+(n / 30.44).toFixed(1)} months`,
-          n >= 330 && `${+(n / 365.25).toFixed(1)} years`,
-        ].filter(Boolean)
-        return `${written(toDay(from), false)} to ${written(toDay(to), false)} is ${[`${n} days`, ...longer].join(' or ')}`
-      }),
-  )
+/**
+ * The dated lines of some notes. `entry` is the day a line was written about;
+ * `event` is the day it happened, when a date in square brackets says so.
+ */
+export function datedLines(notes) {
+  return notes.split('\n').flatMap(line => {
+    const daysIn = text =>
+      [...text.matchAll(FULL_DATE)].map(
+        ([, day, month, year]) =>
+          Date.UTC(+year, monthNumber(month), +day) / DAY_MS,
+      )
+    const [entry] = daysIn(line)
+    if (entry === undefined) return []
+    const bracket = line.match(/\[[^\]]*\d{4}[^\]]*\]/)
+    const event = (bracket && daysIn(bracket[0])[0]) ?? entry
+    const fact = line
+      .replace(/^[\s\-*•]*(?:\d+[.)]\s+)?/, '')
+      .replace(
+        /^\[?(?:\w+day,? )?\d{1,2} \w+ \d{4}\]?(?: \([^)]*\))?\s*[:,-]?\s*/,
+        '',
+      )
+      .trim()
+    return [{ entry, event, fact }]
+  })
+}
+
+/** "20 March 2023 to 27 March 2023 is 7 days or 1 weeks" */
+export function gap(from, to) {
+  const n = to - from
+  const longer = [
+    n >= 7 && `${+(n / 7).toFixed(1)} weeks`,
+    n >= 28 && `${+(n / 30.44).toFixed(1)} months`,
+    n >= 330 && `${+(n / 365.25).toFixed(1)} years`,
+  ].filter(Boolean)
+  return `${written(toDay(from), false)} to ${written(toDay(to), false)} is ${[`${n} days`, ...longer].join(' or ')}`
 }
