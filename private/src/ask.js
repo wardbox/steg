@@ -13,8 +13,10 @@ import { terms } from './search.js'
 import { finishSum } from './sums.js'
 
 // Lists, counts and orders need every entry that might belong, so they get a longer page.
-const SHORT = { chars: 5000, focused: 2500, notes: 260, tokens: 400 }
-const LONG = { chars: 10000, focused: 4000, notes: 420, tokens: 620 }
+const SHORT = { chars: 5000, focused: 4000, marks: 10, notes: 260, tokens: 400 }
+const LONG = { chars: 10000, focused: 7000, marks: 18, notes: 420, tokens: 620 }
+// Anything longer than this is cut down to the sentences around the ones that matter.
+const WHOLE = 400
 
 const INSTRUCTIONS = `You answer a person's question using only excerpts from their own journal. "Me" is the person asking. Each excerpt is headed by its date and how long ago it was. Dates in [square brackets] have been worked out for you and are correct.
 
@@ -32,11 +34,14 @@ const ADVICE = `You give a person advice, using what their own journal says abou
 First write "Notes:". Under it, up to six short lines: what this person already owns, uses, likes, has done or has tried that matters for this question. Leave out everything else.
 Then write "Answer:" and two or three suggestions of your own, in two to four sentences. Build each one on something from the notes and name it, for example "Since you already have a slow cooker and liked the beef stew, try...". Don't describe the journal or say what it lacks. Just give the advice.`
 
+const MARKS =
+  '- The sentences between >> and << are the likeliest to matter. Check each of them, even when it only mentions something in passing.'
+
 const RULES = {
   changed:
     'If something changed over time, the newest entry is the truth, even when it only says so in passing. Give that one answer. Only if the question asks how it was before, at first or previously, give the older one.',
   said: 'The question is about something written down earlier. Find the entry about exactly that subject and repeat what it says. A newer entry about something similar does not replace it.',
-  list: "Go through every excerpt. Put each separate item on its own numbered line. Leave out repeats, other people's things, things of a different kind from the one asked about, and things only planned or considered. When every item is listed, the answer is the last number, or the sum. If an entry itself says how many there are so far, trust the newest such count over your own. If one of the parts asked about is missing, say which.",
+  list: "Go through every excerpt. Put each separate item on its own numbered line. Leave out repeats, other people's things, things of a different kind from the one asked about, and things only planned or considered. When every item is listed, the answer is the last number, or the sum. If an entry itself says how many there are so far, trust the newest such count over your own, and never add an older count to it. If one of the parts asked about is missing, say which.",
   order:
     'Go through every excerpt. For each event the question asks about, write the date it happened, not the date it was mentioned. Leave out plans that had not happened yet. Then put them in date order, earliest first.',
   gap: 'Find the date of each event the question names, and write both dates. "Today" in an entry means the date of that entry. If an entry simply says how long it took, use that.',
@@ -84,7 +89,7 @@ export function kindOf(question) {
 
 const isLong = kind => kind === 'list' || kind === 'order'
 // These are about the person's own life. Anything else in a conversation only gets in the way.
-const isOwn = kind => kind !== 'said' && kind !== 'changed'
+const isOwn = kind => kind !== 'said'
 
 /**
  * Names in the question that none of the entries hold. Small models read past them:
@@ -129,40 +134,42 @@ export function choosePieces(pieces, ranked, limit = SHORT.chars) {
   return chosen.sort((a, b) => a - b).map(i => pieces[i])
 }
 
-// "It was $800" means nothing without the sentence before it.
-const LEANS_BACK =
-  /^(?:(?:and|but|so|oh),? )*(?:it|they|this|that|these|those|he|she|there|his|her|their|its)\b/i
-
 /**
- * Keeps only the sentences that bear on the question, from many more entries than would
- * fit whole. What matters is often said in passing, and small models read past it there.
+ * Fills the page with the entries whose single best sentence bears most on the question,
+ * and marks those sentences. What matters is often said in passing: judged as a whole such
+ * an entry looks beside the point, and small models read past the sentence that isn't.
  */
-export async function focus(question, pieces, ranked, rank, limit) {
+export async function focus(question, pieces, ranked, rank, size) {
   const lines = ranked.flatMap(i =>
-    sentences(pieces[i].text).map((text, at) => ({ i, at, text })),
+    sentences(pieces[i].text).map((text, at, all) => ({ i, at, text, all })),
   )
   const scores = await rank(
     question,
     lines.map(({ text }) => text),
   )
   const kept = new Map()
+  const marked = new Set()
   let used = 0
-  const keep = n => {
-    const { i, at, text } = lines[n]
+  const keep = ({ i, all }, at) => {
+    if (!all[at]) return
     if (!kept.has(i)) {
       kept.set(i, new Map())
       used += 30
     }
     if (kept.get(i).has(at)) return
-    kept.get(i).set(at, text)
-    used += text.length
+    kept.get(i).set(at, all[at])
+    used += all[at].length
   }
   for (const n of lines
     .map((_, n) => n)
     .sort((a, b) => scores[b] - scores[a])) {
-    if (used + lines[n].text.length > limit) break
-    keep(n)
-    if (lines[n].at > 0 && LEANS_BACK.test(lines[n].text)) keep(n - 1)
+    if (used >= size.focused) break
+    const line = lines[n]
+    if (marked.size < size.marks) marked.add(`${line.i} ${line.at}`)
+    if (pieces[line.i].text.length <= WHOLE)
+      line.all.forEach((_, at) => keep(line, at))
+    // "It was $800" means nothing without the sentence before it.
+    else for (const at of [line.at, line.at - 1, line.at + 1]) keep(line, at)
   }
   return [...kept]
     .sort(([a], [b]) => a - b)
@@ -170,7 +177,7 @@ export async function focus(question, pieces, ranked, rank, limit) {
       let shown = ''
       let last = -1
       for (const [at, text] of [...found].sort(([a], [b]) => a - b)) {
-        shown += `${shown && (at === last + 1 ? ' ' : ' … ')}${text}`
+        shown += `${shown && (at === last + 1 ? ' ' : ' … ')}${marked.has(`${i} ${at}`) ? `>>${text}<<` : text}`
         last = at
       }
       return { ...pieces[i], shown }
@@ -194,16 +201,22 @@ export function writePrompt(question, today, chosen, kind = kindOf(question)) {
         ? ADVICE
         : INSTRUCTIONS.replace(
             'How to answer:\n',
-            () => `How to answer:\n- ${RULES[kind]}\n`,
+            () =>
+              `How to answer:\n${page.includes('>>') ? `${MARKS}\n` : ''}- ${RULES[kind]}\n`,
           ),
     request: `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${explainDates(question, today)}`,
   }
 }
 
+// Small models sometimes answer and then start all over again, at length.
+const SECOND_THOUGHTS =
+  /(?<=\S)\s*\n\s*(?:wait|hold on|hmm|let me (?:recount|recalculate|recheck|re-|check|make sure))\b[^]*$/i
+
 /** The reply is notes, sometimes a line of sums, then the answer. */
 function splitReply(reply) {
   const parts = reply.split(/^\W*Answer:[ \t]*/im)
-  const answer = parts.length > 1 ? parts.at(-1).trim() : ''
+  const answer =
+    parts.length > 1 ? parts.at(-1).replace(SECOND_THOUGHTS, '').trim() : ''
   return {
     notes: parts[0].replace(/^Worked out:.*$/m, ''),
     answer: answer.startsWith('Worked out:') ? '' : answer,
@@ -244,7 +257,11 @@ export function findRepeats(notes) {
       return (
         shared > 2 &&
         line.telling === first.telling &&
-        shared >= 0.6 * new Set([...line.words, ...first.words]).size
+        (shared >= 0.6 * new Set([...line.words, ...first.words]).size ||
+          // The same number about the same thing, with different small talk around it.
+          (/\d/.test(line.telling) &&
+            shared > 3 &&
+            shared >= 0.6 * Math.min(line.words.size, first.words.size)))
       )
     })
     if (same) same.push(i)
@@ -465,7 +482,7 @@ export async function* ask({ question, today, search, models, signal }) {
   const chosen =
     kind === 'advice' || kind === 'said'
       ? choosePieces(search.pieces, useful, size.chars)
-      : await focus(question, search.pieces, useful, models.rank, size.focused)
+      : await focus(question, search.pieces, useful, models.rank, size)
   const missing = missingNames(
     question,
     search.pieces
@@ -482,6 +499,7 @@ export async function* ask({ question, today, search, models, signal }) {
       maxNotes: size.notes,
       workOut: notes => workOut(question, notes, today, kind, missing),
       finishSum: kind === 'advice' ? undefined : finishSum,
+      stop: soFar => SECOND_THOUGHTS.test(soFar.split('Answer:').at(-1)),
       signal,
     },
   )) {

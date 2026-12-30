@@ -164,6 +164,28 @@ test('an answer arrives in parts and ends with its quotes', async () => {
   ])
 })
 
+test('an answer that starts over is cut off there', async () => {
+  let stopped
+  const models = {
+    embed: async texts => texts.map(() => new Float32Array([1, 0])),
+    rank: async (_, texts) => texts.map(() => 0),
+    async *read(_, { stop }) {
+      const reply = 'Notes:\n- Wait, a hat\n\nAnswer: 2 hats\n\nWait, let me'
+      stopped = [stop(reply.slice(0, 40)), stop(reply)]
+      yield reply
+    },
+  }
+  let last
+  for await (last of ask({
+    question: 'How many hats do I have?',
+    today: '2026-01-01',
+    search: buildSearch(journal),
+    models,
+  }));
+  assert.equal(last.answer, '2 hats')
+  assert.deepEqual(stopped, [false, true])
+})
+
 test('sums and time gaps are done by code', () => {
   const dates = '- 20 March 2023: accepted\n- 27 March 2023: first session'
   assert.equal(
@@ -219,7 +241,7 @@ test('notes are put in date order, by the day things happened', () => {
   )
 })
 
-test('only the sentences that matter are read, with the one before when they need it', async () => {
+test('the sentences that matter are marked, and short entries stay whole', async () => {
   const pieces = [
     {
       entryId: 1,
@@ -234,13 +256,13 @@ test('only the sentences that matter are read, with the one before when they nee
   ]
   const rank = async (_, texts) =>
     texts.map(text => (/\$800/.test(text) ? 3 : /boots/.test(text) ? 2 : 0))
-  const chosen = await focus('What did I buy?', pieces, [1, 0], rank, 125)
+  const chosen = await focus('What did I buy?', pieces, [1, 0], rank, {
+    focused: 60,
+    marks: 2,
+  })
   assert.deepEqual(
     chosen.map(({ entryId, shown }) => [entryId, shown]),
-    [
-      [1, 'I bought a gown. It was $800.'],
-      [2, 'Later, by the way, I bought boots.'],
-    ],
+    [[1, 'Rain all day. I bought a gown. >>It was $800.<< Soup for tea.']],
   )
   assert.equal(chosen[0].text, pieces[0].text)
 })
