@@ -234,6 +234,7 @@ test('names the entries never use are pointed out', () => {
   assert.deepEqual(missing('How long have I lived in Shinjuku?'), ['Shinjuku'])
   assert.deepEqual(missing('How often do I see Dr. Johnson?'), ['Johnson'])
   assert.deepEqual(missing('Did I see Dr. Smith in Harajuku on Monday?'), [])
+  assert.deepEqual(missing('When did I meet John Smith?'), [])
   assert.match(
     workOut('Is it Korea?', 'Notes:', '2025-01-01', 'changed', ['Korea']),
     /never use the name “Korea”/,

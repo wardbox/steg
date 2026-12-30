@@ -88,12 +88,15 @@ const isOwn = kind => kind !== 'said' && kind !== 'changed'
 
 /**
  * Names in the question that none of the entries hold. Small models read past them:
- * asked about a stay in Korea, they answer with the one in Japan.
+ * asked about a stay in Korea, they answer with the one in Japan. A name of several
+ * words counts as held when any of them is, as people shorten and misspell names.
  */
 export function missingNames(question, texts) {
-  const words = new Set(
-    texts.flatMap(text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
-  )
+  const words = [
+    ...new Set(
+      texts.flatMap(text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
+    ),
+  ]
   const names = question.matchAll(
     /(?<=[\p{L}\p{N},.’'"“(] ?)(?<!(?<!\b(?:Dr|Mr|Mrs|Ms))[.?!] )\b\p{Lu}[\p{L}\p{N}]+(?: \p{Lu}[\p{L}\p{N}]+)*/gu,
   )
@@ -101,14 +104,17 @@ export function missingNames(question, texts) {
     .map(([name]) => name)
     .filter(name => name.split(' ').every(word => !NOT_NAMES.test(word)))
     .filter(name =>
-      name.split(' ').some(word => {
-        const w = word.toLowerCase()
-        return !words.has(w) && !words.has(w.replace(/s$/, ''))
+      name.split(' ').every(word => {
+        const whole = word.toLowerCase()
+        const start = whole.replace(/s$/, '')
+        return !words.some(
+          w => w === whole || (start.length > 3 && w.startsWith(start)),
+        )
       }),
     )
 }
 const NOT_NAMES =
-  /^(?:I|Bachelor|Master|January|February|March|April|May|June|July|August|September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?)$/
+  /^(?:I|Dr|Mr|Mrs|Ms|Bachelor|Master|January|February|March|April|May|June|July|August|September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?)$/
 
 /** Takes the best pieces until the page is full, then puts them back in date order. */
 export function choosePieces(pieces, ranked, limit = SHORT.chars) {
@@ -341,7 +347,9 @@ export async function* ask({ question, today, search, models, signal }) {
   )
   const missing = missingNames(
     question,
-    chosen.map(({ text }) => text),
+    search.pieces
+      .filter(({ who }) => !isOwn(kind) || (who ?? 'Me') === 'Me')
+      .map(({ text }) => text),
   )
   yield { reading: new Set(chosen.map(piece => piece.entryId)).size }
 
