@@ -214,7 +214,7 @@ export function writePrompt(question, today, chosen, kind = kindOf(question)) {
         : INSTRUCTIONS.replace(
             'How to answer:\n',
             () =>
-              `How to answer:\n${page.includes('>>') ? `${MARKS}\n` : ''}- ${RULES[kind]}\n`,
+              `How to answer:\n- ${RULES[kind]}\n${page.includes('>>') ? `${MARKS}\n` : ''}`,
           ),
     request: `Excerpts from my journal, oldest first:\n\n${page}\nToday is ${written(today)}.\nQuestion: ${explainDates(question, today)}`,
   }
