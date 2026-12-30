@@ -173,11 +173,43 @@ function findShortDates(text, today) {
   })
 }
 
+const PART = { early: [1, 10], mid: [11, 20], late: [21, 31] }
+const PART_OF_MONTH = new RegExp(
+  `\\b(?<part>early|mid|late)[- ](?<month>${MONTH})\\b(?!,? \\d{4})`,
+  'gi',
+)
+
+/** "mid-February", in whichever year is nearest. */
+function findPartsOfMonths(text, today) {
+  const now = dayNumber(today)
+  const year = Number(today.slice(0, 4))
+  return [...text.matchAll(PART_OF_MONTH)].map(match => {
+    const { part, month } = match.groups
+    const name = month[0].toUpperCase() + month.slice(1).toLowerCase()
+    const [first, last] = PART[part.toLowerCase()]
+    const [from] = [year - 1, year, year + 1]
+      .map(y => Date.UTC(y, monthNumber(name), first) / DAY_MS)
+      .sort((x, y) => Math.abs(x - now) - Math.abs(y - now))
+    const monthEnd =
+      Date.UTC(Number(toDay(from).slice(0, 4)), monthNumber(name) + 1, 0) /
+      DAY_MS
+    return {
+      end: match.index + match[0].length,
+      from,
+      to: Math.min(from + last - first, monthEnd),
+    }
+  })
+}
+
 /** "I ran last Saturday" becomes "I ran last Saturday [Saturday 7 June 2025]". */
 export function explainDates(text, today) {
   let result = ''
   let position = 0
-  const found = [...findPhrases(text, today), ...findShortDates(text, today)]
+  const found = [
+    ...findPhrases(text, today),
+    ...findShortDates(text, today),
+    ...findPartsOfMonths(text, today),
+  ]
   for (const phrase of found.sort((a, b) => a.end - b.end)) {
     result += `${text.slice(position, phrase.end)} [${range(phrase)}]`
     position = phrase.end
@@ -187,21 +219,25 @@ export function explainDates(text, today) {
 
 const FULL_DATE = new RegExp(`\\b(\\d{1,2}) (${MONTH}) (\\d{4})\\b`, 'g')
 
+const daysIn = text =>
+  [...text.matchAll(FULL_DATE)].map(
+    ([, day, month, year]) =>
+      Date.UTC(+year, monthNumber(month), +day) / DAY_MS,
+  )
+
+/** "20 March 2023" as a day number, or null when it isn't a date. */
+export const readDate = text => daysIn(text)[0] ?? null
+
 /**
  * The dated lines of some notes. `entry` is the day a line was written about;
  * `event` is the day it happened, when a date in square brackets says so.
  */
 export function datedLines(notes) {
   return notes.split('\n').flatMap(line => {
-    const daysIn = text =>
-      [...text.matchAll(FULL_DATE)].map(
-        ([, day, month, year]) =>
-          Date.UTC(+year, monthNumber(month), +day) / DAY_MS,
-      )
     const [entry] = daysIn(line)
     if (entry === undefined) return []
-    const bracket = line.match(/\[[^\]]*\d{4}[^\]]*\]/)
-    const event = (bracket && daysIn(bracket[0])[0]) ?? entry
+    const brackets = line.match(/\[[^\]]*\d{4}[^\]]*\]/g) ?? []
+    const event = daysIn(brackets[0] ?? '')[0] ?? entry
     const fact = line
       .replace(/^[\s\-*•]*(?:\d+[.)]\s+)?/, '')
       .replace(
@@ -209,7 +245,7 @@ export function datedLines(notes) {
         '',
       )
       .trim()
-    return [{ entry, event, fact }]
+    return [{ entry, event, fact, several: brackets.length > 1 }]
   })
 }
 

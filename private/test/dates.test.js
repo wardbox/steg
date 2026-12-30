@@ -14,6 +14,7 @@ const cases = {
   'last weekend': 'last weekend [around 8 June 2025]',
   'last week': 'last week [2 June 2025 to 10 June 2025]',
   'in the past month': 'past month [12 May 2025 to 11 June 2025]',
+  'in mid-February': 'mid-February [11 February 2025 to 20 February 2025]',
   'the last time I ran': 'the last time I ran',
   'long ago': 'long ago',
 }

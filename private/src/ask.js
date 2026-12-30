@@ -10,6 +10,7 @@ import {
   written,
 } from './dates.js'
 import { terms } from './search.js'
+import { finishSum } from './sums.js'
 
 // Lists, counts and orders need every entry that might belong, so they get a longer page.
 const SHORT = { chars: 5000, notes: 260, tokens: 400 }
@@ -21,7 +22,7 @@ First write "Notes:". Under it, one short line for each excerpt that helps answe
 Then write "Answer:" and the answer in one or two sentences.
 
 How to answer:
-- Work it out when the entries give you the parts, such as an age, a total or a difference.
+- Work it out when the entries give you the parts, such as an age, a total or a difference. Never do a sum in your head. Start the answer by writing the sum out as far as the equals sign, such as "12 + 30 =", "(9 + 6) / 2 =" or "3 May 2021 to 20 June 2021 =". The result is filled in for you. Then answer with that result.
 - A line that starts "Worked out:" was calculated for you and is correct. Use it.
 - If the journal never mentions the person, place or thing asked about, say the journal doesn't mention it, and what it does mention that is close.`
 
@@ -82,6 +83,32 @@ export function kindOf(question) {
 }
 
 const isLong = kind => kind === 'list' || kind === 'order'
+// These are about the person's own life. Anything else in a conversation only gets in the way.
+const isOwn = kind => kind !== 'said' && kind !== 'changed'
+
+/**
+ * Names in the question that none of the entries hold. Small models read past them:
+ * asked about a stay in Korea, they answer with the one in Japan.
+ */
+export function missingNames(question, texts) {
+  const words = new Set(
+    texts.flatMap(text => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []),
+  )
+  const names = question.matchAll(
+    /(?<=[\p{L}\p{N},.’'"“(] ?)(?<!(?<!\b(?:Dr|Mr|Mrs|Ms))[.?!] )\b\p{Lu}[\p{L}\p{N}]+(?: \p{Lu}[\p{L}\p{N}]+)*/gu,
+  )
+  return [...names]
+    .map(([name]) => name)
+    .filter(name => name.split(' ').every(word => !NOT_NAMES.test(word)))
+    .filter(name =>
+      name.split(' ').some(word => {
+        const w = word.toLowerCase()
+        return !words.has(w) && !words.has(w.replace(/s$/, ''))
+      }),
+    )
+}
+const NOT_NAMES =
+  /^(?:I|Bachelor|Master|January|February|March|April|May|June|July|August|September|October|November|December|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?)$/
 
 /** Takes the best pieces until the page is full, then puts them back in date order. */
 export function choosePieces(pieces, ranked, limit = SHORT.chars) {
@@ -129,17 +156,30 @@ function splitReply(reply) {
   }
 }
 
+const PLANNED =
+  /\b(?:not (?:yet )?(?:taken|happened|attended|done)|not a trip|plan(?:s|ned|ning)? (?:to|a|on|for)|thinking (?:of|about)|considering|hop(?:es?|ing) to|no \w+ mentioned)\b/i
+
 const money = text => [...text.matchAll(/([$£€])\s?(\d[\d,]*(?:\.\d+)?)/g)]
 
 const short = text => (text.length > 110 ? `${text.slice(0, 110)}…` : text)
 
 /** Sums, time gaps and date order from the model's notes, done by code because small models get them wrong. */
-export function workOut(question, notes, today, kind = kindOf(question)) {
-  const results = []
+export function workOut(
+  question,
+  notes,
+  today,
+  kind = kindOf(question),
+  missing = [],
+) {
+  const results = missing.map(
+    name => `the entries never use the name “${name}”`,
+  )
   const lines = datedLines(notes)
   const day = n => written(toDay(n), false)
+  // A line with two dates in it could mean either, so the model picks.
   if (
     kind === 'gap' &&
+    !lines.some(({ several }) => several) &&
     /\b(?:between|pass|passed|before|after|ago|since|when|been|from|until|had)\b/i.test(
       question,
     )
@@ -156,8 +196,10 @@ export function workOut(question, notes, today, kind = kindOf(question)) {
     else if (events.length === 2) results.push(gap(...events))
   }
   if ((kind === 'order' || kind === 'first') && lines.length > 1) {
-    const inOrder = lines.toSorted((a, b) => a.event - b.event)
-    if (inOrder[0].event < inOrder.at(-1).event)
+    const inOrder = lines
+      .filter(({ fact }) => !PLANNED.test(fact))
+      .sort((a, b) => a.event - b.event)
+    if (inOrder.length > 1 && inOrder[0].event < inOrder.at(-1).event)
       results.push(
         `earliest to latest: ${inOrder.map(({ event, fact }, i) => `(${i + 1}) ${day(event)}, ${short(fact)}`).join('; ')}`,
       )
@@ -177,6 +219,9 @@ export function workOut(question, notes, today, kind = kindOf(question)) {
   }
   if (
     /\btotal\b|\baltogether\b|\bcombined\b|\bin all\b|\bhow much\b.*\b(?:spen[dt]|raise|earn|cost|pa(?:y|id))/i.test(
+      question,
+    ) &&
+    !/\b(?:more|less|cheaper|sav(?:e|ed|ing)|difference|average|left)\b/i.test(
       question,
     )
   ) {
@@ -288,12 +333,15 @@ export async function* ask({ question, today, search, models, signal }) {
   }
   const kind = kindOf(question)
   const size = isLong(kind) ? LONG : SHORT
-  // Advice should come from what the person wrote, not from advice they were given.
   const own = ranked.filter(i => (search.pieces[i].who ?? 'Me') === 'Me')
   const chosen = choosePieces(
     search.pieces,
-    kind === 'advice' ? own : ranked,
+    isOwn(kind) && own.length ? own : ranked,
     size.chars,
+  )
+  const missing = missingNames(
+    question,
+    chosen.map(({ text }) => text),
   )
   yield { reading: new Set(chosen.map(piece => piece.entryId)).size }
 
@@ -303,7 +351,8 @@ export async function* ask({ question, today, search, models, signal }) {
     {
       maxTokens: size.tokens,
       maxNotes: size.notes,
-      workOut: notes => workOut(question, notes, today, kind),
+      workOut: notes => workOut(question, notes, today, kind, missing),
+      finishSum: kind === 'advice' ? undefined : finishSum,
       signal,
     },
   )) {

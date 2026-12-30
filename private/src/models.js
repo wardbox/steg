@@ -106,7 +106,7 @@ export async function loadReader(modelPath) {
   /** Reads a page and writes the reply, a few letters at a time. */
   return async function* read(
     { instructions, request },
-    { maxNotes, maxTokens, workOut, signal },
+    { maxNotes, maxTokens, workOut, finishSum = () => '', signal },
   ) {
     // Nothing written in an entry can pass for the layout itself.
     const safe = request
@@ -165,6 +165,14 @@ export async function loadReader(modelPath) {
           break
         }
         if (ended || reply.length >= maxTokens) return
+        // The model writes a sum as far as "=", and the result is filled in for it.
+        const result = shown.endsWith('=') && finishSum(shown)
+        if (!result) continue
+        nudge = model.tokenize(` ${result}`)
+        reply.push(...nudge)
+        yield next()
+        input = [token, ...nudge]
+        break
       }
       if (!nudge) return
     }

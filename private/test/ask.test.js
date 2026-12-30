@@ -5,6 +5,7 @@ import {
   choosePieces,
   findSources,
   kindOf,
+  missingNames,
   workOut,
   writePrompt,
 } from '../src/ask.js'
@@ -213,5 +214,43 @@ test('notes are put in date order, by the day things happened', () => {
       '2023-05-10',
     ),
     /is 25 days/,
+  )
+})
+
+test('no time gap is guessed when a note holds two dates', () => {
+  assert.equal(
+    workOut(
+      'How long after I was accepted did classes start?',
+      'Notes:\n- 19 April 2023: applied in winter [10 February 2023], accepted in spring [20 March 2023]\n- 19 April 2023: classes started [27 March 2023]',
+      '2023-04-19',
+    ),
+    '',
+  )
+})
+
+test('names the entries never use are pointed out', () => {
+  const texts = ['Moved to Harajuku in March.', 'Dr. Smith was kind.']
+  const missing = question => missingNames(question, texts)
+  assert.deepEqual(missing('How long have I lived in Shinjuku?'), ['Shinjuku'])
+  assert.deepEqual(missing('How often do I see Dr. Johnson?'), ['Johnson'])
+  assert.deepEqual(missing('Did I see Dr. Smith in Harajuku on Monday?'), [])
+  assert.match(
+    workOut('Is it Korea?', 'Notes:', '2025-01-01', 'changed', ['Korea']),
+    /never use the name “Korea”/,
+  )
+})
+
+test('plans are left out of what happened, and a difference is not a sum', () => {
+  const notes =
+    'Notes:\n- 1 May 2025: planning a trip to Rome\n- 3 May 2025: day hike\n- 9 May 2025: camping'
+  const worked = workOut('What is the order of my trips?', notes, '2025-06-01')
+  assert.match(worked, /\(1\) 3 May 2025, day hike; \(2\) 9 May/)
+  assert.equal(
+    workOut(
+      'How much more did I spend in Rome?',
+      'Notes:\n- 1 May 2025: $300\n- 2 May 2025: $30',
+      '2025-06-01',
+    ),
+    '',
   )
 })
