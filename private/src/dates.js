@@ -230,21 +230,24 @@ export const readDate = text => daysIn(text)[0] ?? null
 
 /**
  * The dated lines of some notes. `entry` is the day a line was written about;
- * `event` is the day it happened, when a date in square brackets says so.
+ * `event` is the day it happened, when the line gives a date for that.
  */
 export function datedLines(notes) {
   return notes.split('\n').flatMap(line => {
     const [entry] = daysIn(line)
     if (entry === undefined) return []
-    const brackets = line.match(/\[[^\]]*\d{4}[^\]]*\]/g) ?? []
-    const event = daysIn(brackets[0] ?? '')[0] ?? entry
     const fact = line
       .replace(/^[\s\-*•]*(?:\d+[.)]\s+)?/, '')
       .replace(
-        /^\[?(?:\w+day,? )?\d{1,2} \w+ \d{4}\]?(?: \([^)]*\))?\s*[:,-]?\s*/,
+        /^\[?(?:\w+day,? )?\d{1,2} \w+ \d{4}(?: to (?:\w+day,? )?\d{1,2} \w+ \d{4})?\]?(?: \([^)]*\))?\s*[:,=-]?\s*/,
         '',
       )
       .trim()
+    const brackets = line.match(/\[[^\]]*\d{4}[^\]]*\]/g) ?? []
+    // Without brackets, "Met Ana on 18 May 2023" still says which day it was.
+    const told = brackets.length ? [] : daysIn(fact)
+    const event =
+      daysIn(brackets[0] ?? '')[0] ?? (told.length === 1 ? told[0] : entry)
     return [{ entry, event, fact, several: brackets.length > 1 }]
   })
 }

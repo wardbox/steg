@@ -218,6 +218,17 @@ test('notes are put in date order, by the day things happened', () => {
   )
 })
 
+test('a date a note names is the day it happened', () => {
+  assert.equal(
+    workOut(
+      'Who did I meet first, Ana or Tom?',
+      'Notes:\n- 23 May 2023: Met Tom on Thursday 18 May 2023\n- 23 May 2023: Met Ana around 9 May 2023\n- 1 May 2023 to 5 May 2023: Met Ola',
+      '2023-05-23',
+    ),
+    'Worked out: earliest to latest: (1) 1 May 2023, Met Ola; (2) 9 May 2023, Met Ana around 9 May 2023; (3) 18 May 2023, Met Tom on Thursday 18 May 2023.',
+  )
+})
+
 test('no time gap is guessed when a note holds two dates', () => {
   assert.equal(
     workOut(
