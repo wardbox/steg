@@ -3,7 +3,7 @@
 A journal that answers questions about itself. Entries, search and answers all
 stay on your computer: the internet is used once, to download the models.
 
-You need [Node](https://nodejs.org) 22.13 or newer, 16 GB of memory and 4 GB of
+You need [Node](https://nodejs.org) 22.13 or newer, 16 GB of memory and 5 GB of
 disk space.
 
 ```bash

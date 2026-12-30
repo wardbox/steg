@@ -52,8 +52,8 @@ export const MODEL_FILES = [
   },
   {
     path: 'read.gguf',
-    url: 'https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/e87f176479d0855a907a41277aca2f8ee7a09523/Qwen3.5-4B-Q4_K_M.gguf',
-    bytes: 2740937888,
-    sha256: '00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4',
+    url: 'https://huggingface.co/XHToken/Spark-X2.6-4B-GGUF/resolve/0a9d1b456a1d36262a7f2bf2196ca9458ce5b314/Spark-X2.6-4B-Q4_K_M.gguf',
+    bytes: 3543441312,
+    sha256: '91cb2811aebb47ac916aa619d27d4cdd7f4143106b7917accb8ead4cd7f5cbd9',
   },
 ]

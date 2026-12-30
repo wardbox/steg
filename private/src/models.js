@@ -109,7 +109,9 @@ export async function loadReader(modelPath) {
     { maxNotes, maxTokens, workOut, signal },
   ) {
     // Nothing written in an entry can pass for the layout itself.
-    const safe = request.replaceAll('<|', '< |').replaceAll('|>', '| >')
+    const safe = request
+      .replace(/<(?=[|｜])/g, '< ')
+      .replace(/(?<=[|｜])>/g, ' >')
     const prompt = model.tokenize(layout(instructions, safe), true)
     const tokens = start ? [model.tokens.bos, ...prompt] : prompt
     // The instructions at the start are the same each time, so they are only read once.
