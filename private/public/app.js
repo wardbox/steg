@@ -70,6 +70,7 @@ $('ask').addEventListener('submit', async event => {
             `reading ${message.reading} ${message.reading === 1 ? 'entry' : 'entries'}…`,
           )
         if (message.answer) showAnswer(message)
+        if (message.checking) say('checking that against your notes…')
       }
     }
   } catch (error) {

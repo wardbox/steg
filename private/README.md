@@ -33,5 +33,7 @@ else.
    best 60.
 2. The top pieces, about a page of text, go to a 4-billion-parameter model that
    notes the facts that matter and then answers.
+   Counts and totals get a second look: it goes through its own notes again
+   before the answer stands.
 3. The quotes under an answer are copied from your entries by code, never
    written by the model.

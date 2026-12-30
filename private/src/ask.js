@@ -37,6 +37,18 @@ Then write "Answer:" and two or three suggestions of your own, in two to four se
 const MARKS =
   '- The sentences between >> and << are the likeliest to matter. Check each of them, even when it only mentions something in passing.'
 
+// Small models copy facts well but count and add them badly, so those get a second look.
+const CHECK = `You answer a person's question from notes taken out of their own journal. "I" and "me" in the notes and the question are the person asking.
+
+Think it through briefly, one step at a time:
+1. What exactly is asked for: which thing, which person, which stretch of time?
+2. Go through the notes one by one. Does it belong? The same event noted twice counts once. A plan is not something that happened. If a fact changed, the newest note is right unless the question asks about before.
+3. Work out the answer. Write each sum out as far as the equals sign; the result is filled in for you.
+
+Then give the answer in one or two sentences. If the notes don't hold what is asked, say the journal doesn't mention it, and what it does mention that is close. Notes can be about something similar but different: a stay in Japan does not answer a question about Korea.`
+const CHECKED = new Set(['list'])
+const THOUGHTS = { maxThoughts: 600, maxTokens: 850 }
+
 const RULES = {
   changed:
     'If something changed over time, the newest entry is the truth, even when it only says so in passing. Give that one answer. Only if the question asks how it was before, at first or previously, give the older one.',
@@ -508,12 +520,30 @@ export async function* ask({ question, today, search, models, signal }) {
     if (answer) yield { answer }
   }
   if (signal?.aborted) return
+  const { notes, answer: first } = splitReply(reply)
+  let answer = first || reply.replace(/^\W*Notes:?\W*/i, '').trim()
+
+  if (CHECKED.has(kind) && first) {
+    yield { answer, checking: true }
+    const sums = workOut(question, notes, today, kind, missing)
+    const page = {
+      instructions: CHECK,
+      request: `${notes.trim()}\n${sums && `${sums}\n`}\nToday is ${written(today)}.\nQuestion: ${question}`,
+    }
+    let thoughts = ''
+    for await (const text of models.think(page, {
+      ...THOUGHTS,
+      finishSum,
+      signal,
+    }))
+      thoughts += text
+    if (signal?.aborted) return
+    const [, checked = ''] = thoughts.split('</think>')
+    answer = checked.replace(/\*\*/g, '').trim() || answer
+  }
   yield {
-    answer:
-      splitReply(reply).answer ||
-      reply.replace(/^\W*Notes:?\W*/i, '').trim() ||
-      'Your journal doesn’t say.',
-    sources: findSources(question, reply, chosen),
+    answer: answer || 'Your journal doesn’t say.',
+    sources: findSources(question, `${notes}\nAnswer: ${answer}`, chosen),
     done: true,
   }
 }

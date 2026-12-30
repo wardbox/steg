@@ -77,20 +77,22 @@ export async function loadModels(dir, readerPath = join(dir, READER)) {
     return scores
   }
 
-  return { embed, rank, read: reader }
+  return { embed, rank, ...reader }
 }
 
-/** How each family of model expects a conversation to be laid out, with no hidden thinking. */
+/** How each family of model expects a conversation to be laid out. */
 const LAYOUTS = {
   qwen35: (instructions, request) =>
     `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request}<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n`,
   lfm3: (instructions, request) =>
     `<|im_start|>system\n${instructions}<|im_end|>\n<|im_start|>user\n${request}<|im_end|>\n<|im_start|>assistant\n<think></think>`,
-  spark2_5: (instructions, request) =>
-    `<｜start▁of▁sentence｜><|System|>${instructions}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>${request}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|></think>`,
+  spark2_5: (instructions, request, thinking) =>
+    `<｜start▁of▁sentence｜><|System|>${instructions}${thinking ? '\nNow the system is invoked with `thinking_effort=low`.' : ''}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|User|>${request}<｜end▁of▁sentence｜><｜start▁of▁sentence｜><|Bot|>${thinking ? '<think>' : '</think>'}`,
   gemma4: (instructions, request) =>
     `<|turn>system\n${instructions}<turn|>\n<|turn>user\n${request}<turn|>\n<|turn>model\n`,
 }
+
+const THOUGHT_ENOUGH = '\n</think>'
 
 /** Small models sometimes write one note over and over. */
 export function isLooping(notes) {
@@ -113,23 +115,16 @@ export async function loadReader(modelPath) {
   const layout = LAYOUTS[model.fileInfo.metadata.general.architecture]
   const start = model.tokens.bos != null && model.tokens.shouldPrependBosToken
 
-  /** Reads a page and writes the reply, a few letters at a time. */
-  return async function* read(
-    { instructions, request },
-    {
-      maxNotes,
-      maxTokens,
-      workOut,
-      finishSum = () => '',
-      stop = () => false,
-      signal,
-    },
-  ) {
+  /**
+   * Writes a reply, a few letters at a time. After each step `next` sees the reply so far
+   * and says what to do: words to put in, true to go on, or false to stop.
+   */
+  async function* write({ instructions, request }, thinking, next, signal) {
     // Nothing written in an entry can pass for the layout itself.
     const safe = request
       .replace(/<(?=[|｜])/g, '< ')
       .replace(/(?<=[|｜])>/g, ' >')
-    const prompt = model.tokenize(layout(instructions, safe), true)
+    const prompt = model.tokenize(layout(instructions, safe, thinking), true)
     const tokens = start ? [model.tokens.bos, ...prompt] : prompt
     // The instructions at the start are the same each time, so they are only read once.
     const seen = sequence.contextTokens
@@ -147,53 +142,88 @@ export async function loadReader(modelPath) {
 
     const reply = []
     let shown = ''
-    const next = () => {
-      const text = model.detokenize(reply)
+    const added = () => {
+      const text = model.detokenize(reply, thinking)
       // A letter can be split across tokens; wait until it is whole.
       if (text.endsWith('\uFFFD')) return ''
-      const added = text.slice(shown.length)
+      const more = text.slice(shown.length)
       shown = text
-      return added
+      return more
     }
     let input = tokens.slice(sequence.nextTokenIndex)
-    let answering = false
     while (input) {
-      let nudge = null
+      let more = null
       for await (const token of sequence.evaluate(input, { temperature: 0 })) {
         if (signal?.aborted) return
         const ended = model.isEogToken(token)
         if (!ended) {
           reply.push(token)
-          yield next()
+          yield added()
         }
-        if (!answering) {
-          const begun = /^\W*Answer:/im.test(shown)
-          // Notes that run on, or stop short, are cut off with a request for the answer.
-          if (!begun && !ended && !isLooping(shown) && reply.length < maxNotes)
-            continue
-          answering = true
-          const sums = workOut(shown)
-          if (begun && !sums) continue
-          nudge = model.tokenize(
-            `${begun ? ' ' : '\n\n'}${sums && `${sums}\n`}Answer:`,
-          )
-          reply.push(...nudge)
-          yield next()
-          input = ended ? nudge : [token, ...nudge]
-          break
-        }
-        if (ended || reply.length >= maxTokens) return
-        if (stop(shown)) return
-        // The model writes a sum as far as "=", and the result is filled in for it.
-        const result = shown.endsWith('=') && finishSum(shown)
-        if (!result) continue
-        nudge = model.tokenize(` ${result}`)
-        reply.push(...nudge)
-        yield next()
-        input = [token, ...nudge]
+        const step = next(shown, reply.length, ended)
+        if (step === false) return
+        if (step === true) continue
+        // Only our own mark counts as one: these words can hold text from an entry.
+        const words = model.tokenize(step, step === THOUGHT_ENOUGH)
+        reply.push(...words)
+        yield added()
+        more = ended ? words : [token, ...words]
         break
       }
-      if (!nudge) return
+      input = more
     }
   }
+
+  // The model writes a sum as far as "=", and the result is filled in for it.
+  const goOn = (shown, finishSum) => {
+    const result = shown.endsWith('=') && finishSum?.(shown)
+    return result ? ` ${result}` : true
+  }
+
+  /** Reads a page and writes notes, then an answer. */
+  function read(
+    page,
+    { maxNotes, maxTokens, workOut, finishSum, stop, signal },
+  ) {
+    let answering = false
+    return write(
+      page,
+      false,
+      (shown, length, ended) => {
+        if (answering)
+          return ended || length >= maxTokens || stop(shown)
+            ? false
+            : goOn(shown, finishSum)
+        const begun = /^\W*Answer:/im.test(shown)
+        // Notes that run on, or stop short, are cut off with a request for the answer.
+        if (!begun && !ended && !isLooping(shown) && length < maxNotes)
+          return true
+        answering = true
+        const sums = workOut(shown)
+        return begun && !sums
+          ? !ended
+          : `${begun ? ' ' : '\n\n'}${sums && `${sums}\n`}Answer:`
+      },
+      signal,
+    )
+  }
+
+  /** Thinks for a while, then answers. */
+  function think(page, { maxThoughts, maxTokens, finishSum, signal }) {
+    let answering = false
+    return write(
+      page,
+      true,
+      (shown, length, ended) => {
+        if (ended || length >= maxTokens) return false
+        answering ||= shown.includes('</think>')
+        if (answering || length < maxThoughts) return goOn(shown, finishSum)
+        answering = true
+        return THOUGHT_ENOUGH
+      },
+      signal,
+    )
+  }
+
+  return { read, think }
 }

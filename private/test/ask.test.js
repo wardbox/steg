@@ -174,6 +174,7 @@ test('an answer that starts over is cut off there', async () => {
       stopped = [stop(reply.slice(0, 40)), stop(reply)]
       yield reply
     },
+    async *think() {},
   }
   let last
   for await (last of ask({
@@ -184,6 +185,34 @@ test('an answer that starts over is cut off there', async () => {
   }));
   assert.equal(last.answer, '2 hats')
   assert.deepEqual(stopped, [false, true])
+})
+
+test('a count is checked against the notes before it stands', async () => {
+  let page
+  const models = {
+    embed: async texts => texts.map(() => new Float32Array([1, 0])),
+    rank: async (_, texts) => texts.map(text => (/hat/.test(text) ? 1 : 0)),
+    async *read() {
+      yield 'Notes:\n- 2 May 2025: gave him the wool hat\n\nAnswer: 3 hats'
+    },
+    async *think(request) {
+      page = request.request
+      yield* ['Only one was given.</', 'think>I gave **one** hat.']
+    },
+  }
+  const messages = []
+  for await (const message of ask({
+    question: 'How many hats did I give Dad?',
+    today: '2026-01-01',
+    search: buildSearch(journal),
+    models,
+  }))
+    messages.push(message)
+  assert.match(page, /^Notes:\n- 2 May 2025: gave him the wool hat\n/)
+  assert.match(page, /Question: How many hats did I give Dad\?$/)
+  assert.deepEqual(messages.at(-2), { answer: '3 hats', checking: true })
+  assert.equal(messages.at(-1).answer, 'I gave one hat.')
+  assert.equal(messages.at(-1).sources[0].quote, 'I gave him the wool hat.')
 })
 
 test('sums and time gaps are done by code', () => {
