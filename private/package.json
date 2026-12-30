@@ -1,0 +1,20 @@
+{
+  "name": "steg-private",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A journal that answers questions about itself, entirely on your computer.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "setup": "node src/setup.js",
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^5.3.1",
+    "@huggingface/transformers": "4.4.0",
+    "node-llama-cpp": "3.22.5"
+  }
+}
